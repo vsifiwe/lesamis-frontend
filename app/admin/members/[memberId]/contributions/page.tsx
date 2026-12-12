@@ -5,7 +5,7 @@ import { useParams } from "next/navigation"
 import { ArrowLeftIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -16,7 +16,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { FilterBar, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
+import { formatAmount, formatDate } from "@/lib/format"
 
 interface Member {
   id: string
@@ -73,6 +77,7 @@ interface ContributionsResponse {
 
 interface ContributionRow {
   id: string
+  year: string
   kind: "received" | "historical" | "pending" | "purchase"
   cycle: string
   date: string
@@ -86,29 +91,7 @@ interface ContributionRow {
 const paymentMethodLabels: Record<string, string> = {
   cash: "Cash",
   bank: "Bank",
-  mobile_money: "Mobile Money",
-}
-
-const statusLabels: Record<string, string> = {
-  confirmed: "Confirmed",
-  expected: "Expected",
-  partially_paid: "Partially Paid",
-  paid_unconfirmed: "Submitted",
-  unpaid: "Unpaid",
-  historical: "Historical",
-}
-
-const statusVariants: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  confirmed: "default",
-  expected: "secondary",
-  partially_paid: "outline",
-  paid_unconfirmed: "secondary",
-  unpaid: "destructive",
-  historical: "outline",
-}
-
-function fmt(value: number | string) {
-  return Number(value).toLocaleString()
+  mobile_money: "Mobile money",
 }
 
 function cycleLabel(year: number, month: number) {
@@ -116,17 +99,9 @@ function cycleLabel(year: number, month: number) {
     .format(new Date(year, month - 1, 1))
 }
 
-function formatDate(date: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${date}T00:00:00`))
-}
-
 function fundTypeLabel(fundType: HistoricalItem["fund_type"]) {
   return fundType === "social_plus"
-    ? "Social Plus"
+    ? "Social+"
     : fundType.charAt(0).toUpperCase() + fundType.slice(1)
 }
 
@@ -159,6 +134,7 @@ export default function AdminMemberContributionsPage() {
       ...data.received.map((item) => ({
         id: item.id,
         kind: "received" as const,
+        year: String(item.cycle_year),
         cycle: cycleLabel(item.cycle_year, item.cycle_month),
         date: item.received_date,
         dateLabel: formatDate(item.received_date),
@@ -170,6 +146,7 @@ export default function AdminMemberContributionsPage() {
       ...data.historical.map((item) => ({
         id: item.id,
         kind: "historical" as const,
+        year: String(item.year),
         cycle: cycleLabel(item.year, item.month),
         date: `${item.year}-${String(item.month).padStart(2, "0")}-01`,
         dateLabel: "Imported record",
@@ -181,10 +158,11 @@ export default function AdminMemberContributionsPage() {
       ...data.pending.map((item) => ({
         id: item.id,
         kind: "pending" as const,
+        year: String(item.cycle_year),
         cycle: cycleLabel(item.cycle_year, item.cycle_month),
         date: item.due_date,
         dateLabel: `Due ${formatDate(item.due_date)}`,
-        source: "-",
+        source: "—",
         amount: item.total_amount_expected,
         outstanding: item.amount_outstanding,
         status: item.status,
@@ -194,10 +172,11 @@ export default function AdminMemberContributionsPage() {
         return {
           id: item.id,
           kind: "purchase" as const,
-          cycle: "Share Purchase",
+          year: item.created_at.slice(0, 4),
+          cycle: "Share purchase",
           date: item.created_at.slice(0, 10),
           dateLabel: formatDate(item.created_at.slice(0, 10)),
-          source: `${shares} share${shares === 1 ? "" : "s"} × ${fmt(item.share_unit_value_snapshot)}`,
+          source: `${shares} share${shares === 1 ? "" : "s"} × ${formatAmount(item.share_unit_value_snapshot)}`,
           amount: item.total_amount_expected,
           outstanding: item.amount_outstanding,
           status: item.status,
@@ -205,6 +184,14 @@ export default function AdminMemberContributionsPage() {
       }),
     ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
   }, [data])
+
+  const { filters, active, setFilter, clearFilters } = useFilters({
+    year: "",
+    status: "",
+  })
+  const shown = rows.filter(
+    (row) => matchesYear(filters.year, row.year) && (!filters.status || row.status === filters.status)
+  )
 
   return (
     <>
@@ -216,10 +203,10 @@ export default function AdminMemberContributionsPage() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-xl font-semibold">
-            {data ? `${data.member.first_name} ${data.member.last_name}` : "Member Contributions"}
+          <h1 className="text-2xl font-medium tracking-tight">
+            {data ? `${data.member.first_name} ${data.member.last_name}` : "Member contributions"}
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {data
               ? `${data.member.member_number} · Contribution history, balances, and share purchases.`
               : "Contribution history, balances, and share purchases."}
@@ -232,6 +219,29 @@ export default function AdminMemberContributionsPage() {
         <div className="rounded-lg border border-dashed py-16 text-center text-sm text-destructive">
           {error}
         </div>
+      )}
+
+      {!loading && !error && rows.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${rows.length} records`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SelectFilter
+            label="Year"
+            all="All years"
+            options={yearOptions(rows.map((row) => row.year))}
+            value={filters.year}
+            onChange={(v) => setFilter("year", v)}
+          />
+          <SelectFilter
+            label="Status"
+            all="All statuses"
+            options={optionsFrom(rows.map((row) => row.status), statusLabel)}
+            value={filters.status}
+            onChange={(v) => setFilter("status", v)}
+          />
+        </FilterBar>
       )}
 
       {!loading && !error && (
@@ -248,26 +258,24 @@ export default function AdminMemberContributionsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.length === 0 ? (
+              {shown.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
-                    No contribution records found.
+                    {rows.length === 0 ? "No contribution records found." : "No records match these filters."}
                   </TableCell>
                 </TableRow>
               ) : (
-                rows.map((row) => (
+                shown.map((row) => (
                   <TableRow key={`${row.kind}-${row.id}`}>
                     <TableCell className="font-medium">{row.cycle}</TableCell>
                     <TableCell className="text-muted-foreground">{row.dateLabel}</TableCell>
                     <TableCell className="text-muted-foreground">{row.source}</TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">{fmt(row.amount)}</TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">{formatAmount(row.amount)}</TableCell>
                     <TableCell className="text-right text-muted-foreground tabular-nums">
-                      {row.outstanding === null ? "-" : fmt(row.outstanding)}
+                      {row.outstanding === null ? "—" : formatAmount(row.outstanding)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Badge variant={statusVariants[row.status] ?? "secondary"}>
-                        {statusLabels[row.status] ?? row.status}
-                      </Badge>
+                      <StatusBadge status={row.status} />
                     </TableCell>
                   </TableRow>
                 ))

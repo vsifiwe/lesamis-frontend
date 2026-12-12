@@ -3,8 +3,12 @@
 import { useEffect, useState } from "react"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
-import { Badge } from "@/components/ui/badge"
+import { matchesSearch, matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
+import { formatAmount, formatDate } from "@/lib/format"
+import { LoanRepaymentsDialog, type RepayableLoan } from "@/components/loan-repayments-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -21,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -50,21 +55,14 @@ interface LoanProduct {
   notes: string
 }
 
-interface Loan {
-  id: string
+interface Loan extends RepayableLoan {
   member: string
   member_number: string
-  member_name: string
   loan_product: string
-  loan_product_name: string
   principal_amount: string
   interest_rate_percent_snapshot: string
   duration_months_snapshot: number
-  total_repayment_amount: string
-  monthly_installment_amount: string
-  issued_date: string
-  first_due_date: string
-  status: string
+  first_due_date: string | null
   notes: string
   created_at: string
 }
@@ -74,10 +72,6 @@ interface Loan {
 function formatRate(r: string) {
   const n = parseFloat(r)
   return (Number.isInteger(n) ? n.toFixed(0) : n.toFixed(1)) + "%"
-}
-
-function fmt(n: string | number) {
-  return Number(n).toLocaleString("fr-RW", { minimumFractionDigits: 0 })
 }
 
 function formatDateInput(date: Date) {
@@ -131,6 +125,9 @@ export default function AdminLoansPage() {
   const [savingLoan, setSavingLoan]   = useState(false)
   const [members, setMembers]         = useState<Member[]>([])
 
+  // Repayments dialog
+  const [repaymentsLoanId, setRepaymentsLoanId] = useState<string | null>(null)
+
   // Loan products tab
   const [products, setProducts]     = useState<LoanProduct[]>([])
   const [productsLoading, setProductsLoading] = useState(true)
@@ -146,7 +143,12 @@ export default function AdminLoansPage() {
   const [archiving, setArchiving]         = useState(false)
 
   // Loans filter
-  const [memberFilter, setMemberFilter] = useState("")
+  const { filters, active, setFilter, clearFilters } = useFilters({
+    search: "",
+    status: "active",
+    product: "",
+    year: "",
+  })
 
   useEffect(() => {
     // Fetch loans, loan products, and members in parallel
@@ -265,15 +267,22 @@ export default function AdminLoansPage() {
   }
 
   const activeProducts  = products.filter((p) => p.is_active)
-  const filteredLoans   = memberFilter ? loans.filter((l) => l.member === memberFilter) : loans
+  const repaymentsLoan  = loans.find((l) => l.id === repaymentsLoanId)
+  const filteredLoans   = loans.filter(
+    (l) =>
+      matchesSearch(filters.search, l.member_name, l.member_number) &&
+      (!filters.status || l.status === filters.status) &&
+      (!filters.product || l.loan_product_name === filters.product) &&
+      matchesYear(filters.year, l.issued_date)
+  )
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">Loans</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-2xl font-medium tracking-tight">Loans</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Manage loan applications, approvals, and repayments.
         </p>
       </div>
@@ -281,32 +290,54 @@ export default function AdminLoansPage() {
       <Tabs defaultValue="loans">
         <TabsList>
           <TabsTrigger value="loans">Loans</TabsTrigger>
-          <TabsTrigger value="loan-products">Loan Products</TabsTrigger>
+          <TabsTrigger value="loan-products">Loan products</TabsTrigger>
         </TabsList>
 
         {/* ── Loans tab ── */}
         <TabsContent value="loans" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">All loans issued to members.</p>
-            <div className="flex items-center gap-2">
-              <select
-                value={memberFilter}
-                onChange={(e) => setMemberFilter(e.target.value)}
-                className="rounded-md border bg-background px-3 py-1.5 text-sm"
-              >
-                <option value="">All members</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.first_name} {m.last_name} ({m.member_number})
-                  </option>
-                ))}
-              </select>
-              <Button size="sm" onClick={() => setNewLoanOpen(true)}>
-                <PlusIcon className="mr-1.5 h-4 w-4" />
-                New Loan
-              </Button>
-            </div>
+            <p className="text-sm text-muted-foreground">Loans issued to members.</p>
+            <Button size="sm" onClick={() => setNewLoanOpen(true)}>
+              <PlusIcon className="mr-1.5 h-4 w-4" />
+              New loan
+            </Button>
           </div>
+
+          {!loansLoading && !loansError && loans.length > 0 && (
+            <FilterBar
+              summary={`${filteredLoans.length} of ${loans.length} loans`}
+              active={active}
+              onClear={clearFilters}
+            >
+              <SearchFilter
+                label="Search loans"
+                placeholder="Member name or number"
+                value={filters.search}
+                onChange={(v) => setFilter("search", v)}
+              />
+              <SelectFilter
+                label="Status"
+                all="All statuses"
+                options={optionsFrom(["active", ...loans.map((l) => l.status)], statusLabel)}
+                value={filters.status}
+                onChange={(v) => setFilter("status", v)}
+              />
+              <SelectFilter
+                label="Product"
+                all="All products"
+                options={optionsFrom(loans.map((l) => l.loan_product_name), (name) => name)}
+                value={filters.product}
+                onChange={(v) => setFilter("product", v)}
+              />
+              <SelectFilter
+                label="Year issued"
+                all="Any year issued"
+                options={yearOptions(loans.map((l) => l.issued_date))}
+                value={filters.year}
+                onChange={(v) => setFilter("year", v)}
+              />
+            </FilterBar>
+          )}
 
           {loansLoading && (
             <div className="space-y-2">
@@ -322,9 +353,17 @@ export default function AdminLoansPage() {
             </div>
           )}
 
-          {!loansLoading && !loansError && filteredLoans.length === 0 && (
+          {!loansLoading && !loansError && loans.length > 0 && filteredLoans.length === 0 && (
+            <NoMatches>
+              {filters.status === "active"
+                ? "No active loans to show. Choose “All statuses” to include closed loans."
+                : "No loans match these filters."}
+            </NoMatches>
+          )}
+
+          {!loansLoading && !loansError && loans.length === 0 && (
             <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed py-16 text-sm text-muted-foreground">
-              {memberFilter ? "No loans for this member." : "No loans yet."}
+              No loans yet.
             </div>
           )}
 
@@ -338,11 +377,12 @@ export default function AdminLoansPage() {
                       <TableHead>Member</TableHead>
                       <TableHead>Product</TableHead>
                       <TableHead className="text-right">Principal</TableHead>
-                      <TableHead className="text-right">Total Repayment</TableHead>
+                      <TableHead className="text-right">Total due</TableHead>
+                      <TableHead className="text-right">Outstanding</TableHead>
                       <TableHead className="text-right">Monthly</TableHead>
                       <TableHead>Issued</TableHead>
-                      <TableHead>First Due</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -352,16 +392,24 @@ export default function AdminLoansPage() {
                           <p className="font-medium">{l.member_name}</p>
                           <p className="font-mono text-xs text-muted-foreground">{l.member_number}</p>
                         </TableCell>
-                        <TableCell className="text-sm">{l.loan_product_name}</TableCell>
-                        <TableCell className="text-right font-semibold">{fmt(l.principal_amount)}</TableCell>
-                        <TableCell className="text-right">{fmt(l.total_repayment_amount)}</TableCell>
-                        <TableCell className="text-right">{fmt(l.monthly_installment_amount)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-sm">{l.issued_date}</TableCell>
-                        <TableCell className="whitespace-nowrap text-sm">{l.first_due_date}</TableCell>
+                        <TableCell className="min-w-36 text-sm whitespace-normal">{l.loan_product_name}</TableCell>
+                        <TableCell className="text-right font-medium">{formatAmount(l.principal_amount)}</TableCell>
+                        <TableCell className="text-right">{formatAmount(l.total_repayment_amount)}</TableCell>
+                        <TableCell className="text-right font-medium">{formatAmount(l.outstanding_amount)}</TableCell>
+                        <TableCell className="text-right">{formatAmount(l.monthly_installment_amount)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-sm">
+                          <p>{formatDate(l.issued_date)}</p>
+                          {l.first_due_date && (
+                            <p className="text-xs text-muted-foreground">Due {formatDate(l.first_due_date)}</p>
+                          )}
+                        </TableCell>
                         <TableCell>
-                          <Badge variant={l.status === "active" ? "default" : "secondary"}>
-                            {l.status}
-                          </Badge>
+                          <StatusBadge status={l.status} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button variant="outline" size="sm" onClick={() => setRepaymentsLoanId(l.id)}>
+                            Repayments
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -375,21 +423,28 @@ export default function AdminLoansPage() {
                   <div key={l.id} className="rounded-lg border p-4 text-sm">
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-semibold">{l.member_name}</p>
+                        <p className="font-medium">{l.member_name}</p>
                         <p className="font-mono text-xs text-muted-foreground">{l.member_number}</p>
                       </div>
-                      <Badge variant={l.status === "active" ? "default" : "secondary"}>
-                        {l.status}
-                      </Badge>
+                      <StatusBadge status={l.status} />
                     </div>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
                       <span>Product: <span className="text-foreground">{l.loan_product_name}</span></span>
-                      <span>Principal: <span className="font-semibold text-foreground">{fmt(l.principal_amount)}</span></span>
-                      <span>Total: <span className="text-foreground">{fmt(l.total_repayment_amount)}</span></span>
-                      <span>Monthly: <span className="text-foreground">{fmt(l.monthly_installment_amount)}</span></span>
-                      <span>Issued: <span className="text-foreground">{l.issued_date}</span></span>
-                      <span>First due: <span className="text-foreground">{l.first_due_date}</span></span>
+                      <span>Principal: <span className="font-medium text-foreground">{formatAmount(l.principal_amount)}</span></span>
+                      <span>Total: <span className="text-foreground">{formatAmount(l.total_repayment_amount)}</span></span>
+                      <span>Outstanding: <span className="font-medium text-foreground">{formatAmount(l.outstanding_amount)}</span></span>
+                      <span>Monthly: <span className="text-foreground">{formatAmount(l.monthly_installment_amount)}</span></span>
+                      <span>Issued: <span className="text-foreground">{formatDate(l.issued_date)}</span></span>
+                      <span>First due: <span className="text-foreground">{formatDate(l.first_due_date)}</span></span>
                     </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-3 w-full"
+                      onClick={() => setRepaymentsLoanId(l.id)}
+                    >
+                      Repayments
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -397,7 +452,7 @@ export default function AdminLoansPage() {
           )}
         </TabsContent>
 
-        {/* ── Loan Products tab ── */}
+        {/* ── Loan products tab ── */}
         <TabsContent value="loan-products" className="space-y-4">
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">
@@ -405,7 +460,7 @@ export default function AdminLoansPage() {
             </p>
             <Button size="sm" onClick={() => setNewProductOpen(true)}>
               <PlusIcon className="mr-1.5 h-4 w-4" />
-              New Loan Product
+              New loan product
             </Button>
           </div>
 
@@ -438,7 +493,7 @@ export default function AdminLoansPage() {
                     <TableRow>
                       <TableHead>Name</TableHead>
                       <TableHead>Duration</TableHead>
-                      <TableHead>Interest Rate</TableHead>
+                      <TableHead>Interest rate</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead />
                     </TableRow>
@@ -450,9 +505,7 @@ export default function AdminLoansPage() {
                         <TableCell>{p.duration_months} months</TableCell>
                         <TableCell>{formatRate(p.interest_rate_percent)}</TableCell>
                         <TableCell>
-                          <Badge variant={p.is_active ? "default" : "secondary"}>
-                            {p.is_active ? "Active" : "Archived"}
-                          </Badge>
+                          <StatusBadge status={p.is_active ? "active" : "archived"} />
                         </TableCell>
                         <TableCell className="w-10">
                           <LoanProductActionsMenu
@@ -471,11 +524,9 @@ export default function AdminLoansPage() {
                 {products.map((p) => (
                   <div key={p.id} className="rounded-lg border p-4 text-sm">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="font-semibold">{p.name}</p>
+                      <p className="font-medium">{p.name}</p>
                       <div className="flex items-center gap-2">
-                        <Badge variant={p.is_active ? "default" : "secondary"}>
-                          {p.is_active ? "Active" : "Archived"}
-                        </Badge>
+                        <StatusBadge status={p.is_active ? "active" : "archived"} />
                         <LoanProductActionsMenu
                           product={p}
                           onArchive={() => setArchiveTarget(p)}
@@ -494,7 +545,19 @@ export default function AdminLoansPage() {
         </TabsContent>
       </Tabs>
 
-      {/* ── New Loan dialog ── */}
+      {/* ── Repayments dialog ── */}
+      {repaymentsLoan && (
+        <LoanRepaymentsDialog
+          key={repaymentsLoan.id}
+          loan={repaymentsLoan}
+          onClose={() => setRepaymentsLoanId(null)}
+          onRecorded={(updated) =>
+            setLoans((prev) => prev.map((l) => (l.id === updated.id ? updated : l)))
+          }
+        />
+      )}
+
+      {/* ── New loan dialog ── */}
       <Dialog
         open={newLoanOpen}
         onOpenChange={(v) => {
@@ -504,7 +567,7 @@ export default function AdminLoansPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Issue New Loan</DialogTitle>
+            <DialogTitle>Issue new loan</DialogTitle>
           </DialogHeader>
           <form id="new-loan-form" onSubmit={handleCreateLoan}>
             <FieldGroup>
@@ -515,7 +578,7 @@ export default function AdminLoansPage() {
                   value={loanForm.member_id}
                   onChange={(e) => setLoanForm((p) => ({ ...p, member_id: e.target.value }))}
                   required
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="">Select a member…</option>
                   {members.map((m) => (
@@ -532,7 +595,7 @@ export default function AdminLoansPage() {
                   value={loanForm.loan_product_id}
                   onChange={(e) => setLoanForm((p) => ({ ...p, loan_product_id: e.target.value }))}
                   required
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="">Select a product…</option>
                   {activeProducts.map((p) => (
@@ -595,13 +658,13 @@ export default function AdminLoansPage() {
           </form>
           <DialogFooter showCloseButton>
             <Button type="submit" form="new-loan-form" disabled={savingLoan}>
-              {savingLoan ? "Issuing…" : "Issue Loan"}
+              {savingLoan ? "Issuing…" : "Issue loan"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── New Loan Product dialog ── */}
+      {/* ── New loan product dialog ── */}
       <Dialog
         open={newProductOpen}
         onOpenChange={(v) => {
@@ -611,7 +674,7 @@ export default function AdminLoansPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>New Loan Product</DialogTitle>
+            <DialogTitle>New loan product</DialogTitle>
           </DialogHeader>
           <form id="new-product-form" onSubmit={handleCreateProduct}>
             <FieldGroup>
@@ -676,11 +739,11 @@ export default function AdminLoansPage() {
       <Dialog open={!!archiveTarget} onOpenChange={(v) => { if (!v) setArchiveTarget(null) }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Archive Loan Product</DialogTitle>
+            <DialogTitle>Archive loan product</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             Are you sure you want to archive{" "}
-            <span className="font-semibold text-foreground">{archiveTarget?.name}</span>?
+            <span className="font-medium text-foreground">{archiveTarget?.name}</span>?
             It will no longer be available for new loans.
           </p>
           <DialogFooter showCloseButton>

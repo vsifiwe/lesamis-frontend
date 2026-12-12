@@ -3,8 +3,12 @@
 import { useEffect, useState } from "react"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
-import { Badge } from "@/components/ui/badge"
+import { matchesSearch, matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
+import { formatAmount, formatDate } from "@/lib/format"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -61,10 +65,6 @@ const emptyProfitForm = {
   description: "",
 }
 
-function fmt(n: string | number) {
-  return Number(n).toLocaleString("fr-RW", { minimumFractionDigits: 0 })
-}
-
 function typeLabel(t: string) {
   switch (t) {
     case "shares": return "Shares"
@@ -73,21 +73,6 @@ function typeLabel(t: string) {
     case "other":  return "Other"
     default:       return t
   }
-}
-
-function statusLabel(s: string) {
-  switch (s) {
-    case "active":       return "Active"
-    case "exited":       return "Exited"
-    case "partial_exit": return "Partial Exit"
-    default:             return s
-  }
-}
-
-function statusVariant(s: string): "default" | "outline" | "secondary" {
-  if (s === "active") return "default"
-  if (s === "exited") return "outline"
-  return "secondary"
 }
 
 function ActionsMenu({ investment, onRecordProfit }: {
@@ -104,7 +89,7 @@ function ActionsMenu({ investment, onRecordProfit }: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => onRecordProfit(investment)}>
-          Record Profit
+          Record profit
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -212,17 +197,30 @@ export default function AdminInvestmentsPage() {
       setSavingProfit(false)
     }
   }
+  const { filters, active, setFilter, clearFilters } = useFilters({
+    search: "",
+    type: "",
+    status: "",
+    year: "",
+  })
+  const shown = investments.filter(
+    (inv) =>
+      matchesSearch(filters.search, inv.name, inv.description) &&
+      (!filters.type || inv.investment_type === filters.type) &&
+      (!filters.status || inv.status === filters.status) &&
+      matchesYear(filters.year, inv.investment_date)
+  )
 
   return (
     <>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Investments</h1>
-          <p className="text-sm text-muted-foreground">Track and manage the group&apos;s investment portfolio.</p>
+          <h1 className="text-2xl font-medium tracking-tight">Investments</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Track and manage the group&apos;s investment portfolio.</p>
         </div>
         <Button size="sm" onClick={() => setNewOpen(true)}>
           <PlusIcon className="mr-1.5 h-4 w-4" />
-          New Investment
+          New investment
         </Button>
       </div>
 
@@ -247,6 +245,45 @@ export default function AdminInvestmentsPage() {
       )}
 
       {!loading && !error && investments.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${investments.length} investments`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SearchFilter
+            label="Search investments"
+            placeholder="Name or description"
+            value={filters.search}
+            onChange={(v) => setFilter("search", v)}
+          />
+          <SelectFilter
+            label="Type"
+            all="All types"
+            options={optionsFrom(investments.map((inv) => inv.investment_type), typeLabel)}
+            value={filters.type}
+            onChange={(v) => setFilter("type", v)}
+          />
+          <SelectFilter
+            label="Status"
+            all="All statuses"
+            options={optionsFrom(investments.map((inv) => inv.status), statusLabel)}
+            value={filters.status}
+            onChange={(v) => setFilter("status", v)}
+          />
+          <SelectFilter
+            label="Year"
+            all="All years"
+            options={yearOptions(investments.map((inv) => inv.investment_date))}
+            value={filters.year}
+            onChange={(v) => setFilter("year", v)}
+          />
+        </FilterBar>
+      )}
+      {!loading && !error && investments.length > 0 && shown.length === 0 && (
+        <NoMatches>No investments match these filters.</NoMatches>
+      )}
+
+      {!loading && !error && shown.length > 0 && (
         <>
           {/* Desktop */}
           <div className="hidden rounded-lg border md:block">
@@ -264,21 +301,19 @@ export default function AdminInvestmentsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {investments.map((inv) => (
+                {shown.map((inv) => (
                   <TableRow key={inv.id}>
                     <TableCell className="font-medium">{inv.name}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{typeLabel(inv.investment_type)}</Badge>
+                    <TableCell>{typeLabel(inv.investment_type)}</TableCell>
+                    <TableCell className="text-sm">{formatDate(inv.investment_date)}</TableCell>
+                    <TableCell className="text-right font-medium">
+                      {formatAmount(inv.amount_invested)}
                     </TableCell>
-                    <TableCell className="text-sm">{inv.investment_date}</TableCell>
-                    <TableCell className="text-right font-semibold">
-                      {fmt(inv.amount_invested)}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold text-green-600 dark:text-green-400">
-                      {parseFloat(inv.total_profit) > 0 ? `+${fmt(inv.total_profit)}` : "—"}
+                    <TableCell className="text-right font-medium text-green-600 dark:text-green-400">
+                      {parseFloat(inv.total_profit) > 0 ? `+${formatAmount(inv.total_profit)}` : "—"}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={statusVariant(inv.status)}>{statusLabel(inv.status)}</Badge>
+                      <StatusBadge status={inv.status} />
                     </TableCell>
                     <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
                       {inv.description || "—"}
@@ -294,23 +329,23 @@ export default function AdminInvestmentsPage() {
 
           {/* Mobile */}
           <div className="flex flex-col gap-3 md:hidden">
-            {investments.map((inv) => (
+            {shown.map((inv) => (
               <div key={inv.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-1 flex items-start justify-between gap-2">
-                  <p className="font-semibold">{inv.name}</p>
+                  <p className="font-medium">{inv.name}</p>
                   <div className="flex items-center gap-1.5">
-                    <Badge variant={statusVariant(inv.status)}>{statusLabel(inv.status)}</Badge>
+                    <StatusBadge status={inv.status} />
                     <ActionsMenu investment={inv} onRecordProfit={setProfitTarget} />
                   </div>
                 </div>
                 <div className="mb-2">
-                  <Badge variant="secondary">{typeLabel(inv.investment_type)}</Badge>
+                  <span className="text-muted-foreground">{typeLabel(inv.investment_type)}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
-                  <span>Date: <span className="text-foreground">{inv.investment_date}</span></span>
-                  <span>Amount: <span className="font-semibold text-foreground">{fmt(inv.amount_invested)}</span></span>
-                  <span>Profit: <span className={`font-semibold ${parseFloat(inv.total_profit) > 0 ? "text-green-600 dark:text-green-400" : "text-foreground"}`}>
-                    {parseFloat(inv.total_profit) > 0 ? `+${fmt(inv.total_profit)}` : "—"}
+                  <span>Date: <span className="text-foreground">{formatDate(inv.investment_date)}</span></span>
+                  <span>Amount: <span className="font-medium text-foreground">{formatAmount(inv.amount_invested)}</span></span>
+                  <span>Profit: <span className={`font-medium ${parseFloat(inv.total_profit) > 0 ? "text-green-600 dark:text-green-400" : "text-foreground"}`}>
+                    {parseFloat(inv.total_profit) > 0 ? `+${formatAmount(inv.total_profit)}` : "—"}
                   </span></span>
                 </div>
                 {inv.description && (
@@ -322,11 +357,11 @@ export default function AdminInvestmentsPage() {
         </>
       )}
 
-      {/* New Investment dialog */}
+      {/* New investment dialog */}
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>New Investment</DialogTitle>
+            <DialogTitle>New investment</DialogTitle>
           </DialogHeader>
           <form id="new-investment-form" onSubmit={handleSubmit}>
             <FieldGroup>
@@ -347,7 +382,7 @@ export default function AdminInvestmentsPage() {
                   value={form.investment_type}
                   onChange={(e) => set("investment_type", e.target.value)}
                   required
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="">Select a type…</option>
                   <option value="shares">Shares</option>
@@ -385,11 +420,11 @@ export default function AdminInvestmentsPage() {
                   id="inv-status"
                   value={form.status}
                   onChange={(e) => set("status", e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="active">Active</option>
                   <option value="exited">Exited</option>
-                  <option value="partial_exit">Partial Exit</option>
+                  <option value="partial_exit">Partial exit</option>
                 </select>
               </Field>
               <Field>
@@ -405,17 +440,17 @@ export default function AdminInvestmentsPage() {
           </form>
           <DialogFooter showCloseButton>
             <Button type="submit" form="new-investment-form" disabled={saving}>
-              {saving ? "Saving…" : "Record Investment"}
+              {saving ? "Saving…" : "Record investment"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Record Profit dialog */}
+      {/* Record profit dialog */}
       <Dialog open={!!profitTarget} onOpenChange={(open) => { if (!open) { setProfitTarget(null); setProfitForm(emptyProfitForm) } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Record Profit</DialogTitle>
+            <DialogTitle>Record profit</DialogTitle>
             {profitTarget && (
               <p className="text-sm text-muted-foreground">{profitTarget.name}</p>
             )}
@@ -458,7 +493,7 @@ export default function AdminInvestmentsPage() {
           </form>
           <DialogFooter showCloseButton>
             <Button type="submit" form="profit-form" disabled={savingProfit}>
-              {savingProfit ? "Saving…" : "Record Profit"}
+              {savingProfit ? "Saving…" : "Record profit"}
             </Button>
           </DialogFooter>
         </DialogContent>

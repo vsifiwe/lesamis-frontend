@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
-import { Badge } from "@/components/ui/badge"
+import { matchesSearch, matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
+import { formatAmount, formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -53,10 +56,6 @@ const emptyForm = {
   amount: "",
 }
 
-function fmt(n: string | number) {
-  return Number(n).toLocaleString("fr-RW", { minimumFractionDigits: 0 })
-}
-
 function categoryLabel(c: string) {
   switch (c) {
     case "event":   return "Event"
@@ -64,12 +63,6 @@ function categoryLabel(c: string) {
     case "visit":   return "Visit"
     default:        return c
   }
-}
-
-function categoryVariant(c: string): "default" | "secondary" | "outline" {
-  if (c === "support") return "default"
-  if (c === "event")   return "secondary"
-  return "outline"
 }
 
 export default function SocialActivitiesPage() {
@@ -80,6 +73,10 @@ export default function SocialActivitiesPage() {
   const [newOpen, setNewOpen]           = useState(false)
   const [form, setForm]                 = useState(emptyForm)
   const [saving, setSaving]             = useState(false)
+
+  function fundName(code: string) {
+    return accounts.find((a) => a.code === code)?.name ?? code
+  }
 
   useEffect(() => {
     Promise.all([
@@ -137,20 +134,33 @@ export default function SocialActivitiesPage() {
     }
   }
 
-  const total = records.reduce((s, r) => s + parseFloat(r.amount), 0)
+  const { filters, active, setFilter, clearFilters } = useFilters({
+    search: "",
+    category: "",
+    fund: "",
+    year: "",
+  })
+  const shown = records.filter(
+    (r) =>
+      matchesSearch(filters.search, r.name, r.description) &&
+      (!filters.category || r.category === filters.category) &&
+      (!filters.fund || r.fund_account_code === filters.fund) &&
+      matchesYear(filters.year, r.activity_date)
+  )
+  const total = shown.reduce((s, r) => s + parseFloat(r.amount), 0)
 
   return (
     <>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Social Activities</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-medium tracking-tight">Social activities</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             Wedding contributions, outings, meetings, and other social expenses.
           </p>
         </div>
         <Button size="sm" onClick={() => setNewOpen(true)}>
           <PlusIcon className="mr-1.5 h-4 w-4" />
-          New Record
+          New record
         </Button>
       </div>
 
@@ -175,6 +185,45 @@ export default function SocialActivitiesPage() {
       )}
 
       {!loading && !error && records.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${records.length} records`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SearchFilter
+            label="Search records"
+            placeholder="Name or description"
+            value={filters.search}
+            onChange={(v) => setFilter("search", v)}
+          />
+          <SelectFilter
+            label="Category"
+            all="All categories"
+            options={optionsFrom(records.map((r) => r.category), categoryLabel)}
+            value={filters.category}
+            onChange={(v) => setFilter("category", v)}
+          />
+          <SelectFilter
+            label="Fund"
+            all="All funds"
+            options={optionsFrom(records.map((r) => r.fund_account_code), fundName)}
+            value={filters.fund}
+            onChange={(v) => setFilter("fund", v)}
+          />
+          <SelectFilter
+            label="Year"
+            all="All years"
+            options={yearOptions(records.map((r) => r.activity_date))}
+            value={filters.year}
+            onChange={(v) => setFilter("year", v)}
+          />
+        </FilterBar>
+      )}
+      {!loading && !error && records.length > 0 && shown.length === 0 && (
+        <NoMatches>No records match these filters.</NoMatches>
+      )}
+
+      {!loading && !error && shown.length > 0 && (
         <>
           {/* Desktop */}
           <div className="hidden rounded-lg border md:block">
@@ -190,31 +239,29 @@ export default function SocialActivitiesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {records.map((rec) => (
+                {shown.map((rec) => (
                   <TableRow key={rec.id}>
-                    <TableCell className="text-sm tabular-nums">{rec.activity_date}</TableCell>
-                    <TableCell>
-                      <Badge variant={categoryVariant(rec.category)}>
-                        {categoryLabel(rec.category)}
-                      </Badge>
-                    </TableCell>
+                    <TableCell className="text-sm tabular-nums">{formatDate(rec.activity_date)}</TableCell>
+                    <TableCell>{categoryLabel(rec.category)}</TableCell>
                     <TableCell className="font-medium">{rec.name}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {rec.fund_account_code}
+                      {fundName(rec.fund_account_code)}
                     </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">
-                      {fmt(rec.amount)}
+                    <TableCell className="text-right font-medium tabular-nums">
+                      {formatAmount(rec.amount)}
                     </TableCell>
                     <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
                       {rec.description || "—"}
                     </TableCell>
                   </TableRow>
                 ))}
-                <TableRow className="bg-muted/40 font-semibold">
+                <TableRow className="bg-muted/40 font-medium">
                   <TableCell colSpan={4} className="text-right text-sm text-muted-foreground">
-                    Total
+                    {active ? "Total shown" : "Total"}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{fmt(total)}</TableCell>
+                  <TableCell className="text-right">
+                    <span className="total-rule inline-block py-0.5">{formatAmount(total)}</span>
+                  </TableCell>
                   <TableCell />
                 </TableRow>
               </TableBody>
@@ -223,20 +270,18 @@ export default function SocialActivitiesPage() {
 
           {/* Mobile */}
           <div className="flex flex-col gap-3 md:hidden">
-            {records.map((rec) => (
+            {shown.map((rec) => (
               <div key={rec.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-1 flex items-start justify-between gap-2">
-                  <p className="font-semibold">{rec.name}</p>
-                  <Badge variant={categoryVariant(rec.category)}>
-                    {categoryLabel(rec.category)}
-                  </Badge>
+                  <p className="font-medium">{rec.name}</p>
+                  <span className="text-muted-foreground">{categoryLabel(rec.category)}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
-                  <span>Date: <span className="text-foreground">{rec.activity_date}</span></span>
-                  <span>Fund: <span className="text-foreground">{rec.fund_account_code}</span></span>
+                  <span>Date: <span className="text-foreground">{formatDate(rec.activity_date)}</span></span>
+                  <span>Fund: <span className="text-foreground">{fundName(rec.fund_account_code)}</span></span>
                   <span>
                     Amount:{" "}
-                    <span className="font-semibold text-foreground">{fmt(rec.amount)}</span>
+                    <span className="font-medium text-foreground">{formatAmount(rec.amount)}</span>
                   </span>
                 </div>
                 {rec.description && (
@@ -244,9 +289,9 @@ export default function SocialActivitiesPage() {
                 )}
               </div>
             ))}
-            <div className="rounded-lg border bg-muted/40 px-4 py-2 text-sm font-semibold flex justify-between">
-              <span className="text-muted-foreground">Total</span>
-              <span>{fmt(total)}</span>
+            <div className="rounded-lg border bg-muted/40 px-4 py-2 text-sm font-medium flex justify-between">
+              <span className="text-muted-foreground">{active ? "Total shown" : "Total"}</span>
+              <span>{formatAmount(total)}</span>
             </div>
           </div>
         </>
@@ -256,7 +301,7 @@ export default function SocialActivitiesPage() {
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>New Social Activity</DialogTitle>
+            <DialogTitle>New social activity</DialogTitle>
           </DialogHeader>
           <form id="new-social-form" onSubmit={handleSubmit}>
             <FieldGroup>
@@ -267,7 +312,7 @@ export default function SocialActivitiesPage() {
                   value={form.fund_account}
                   onChange={(e) => set("fund_account", e.target.value)}
                   required
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="">Select a fund…</option>
                   {accounts.map((a) => (
@@ -292,7 +337,7 @@ export default function SocialActivitiesPage() {
                   value={form.category}
                   onChange={(e) => set("category", e.target.value)}
                   required
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="">Select a category…</option>
                   <option value="event">Event</option>
@@ -336,7 +381,7 @@ export default function SocialActivitiesPage() {
           </form>
           <DialogFooter showCloseButton>
             <Button type="submit" form="new-social-form" disabled={saving}>
-              {saving ? "Saving…" : "Record Activity"}
+              {saving ? "Saving…" : "Record activity"}
             </Button>
           </DialogFooter>
         </DialogContent>
