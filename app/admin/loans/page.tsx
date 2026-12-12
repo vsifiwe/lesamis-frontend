@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { api, ApiError } from "@/lib/api"
+import { LoanRepaymentsDialog, type RepayableLoan } from "@/components/loan-repayments-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -50,21 +51,14 @@ interface LoanProduct {
   notes: string
 }
 
-interface Loan {
-  id: string
+interface Loan extends RepayableLoan {
   member: string
   member_number: string
-  member_name: string
   loan_product: string
-  loan_product_name: string
   principal_amount: string
   interest_rate_percent_snapshot: string
   duration_months_snapshot: number
-  total_repayment_amount: string
-  monthly_installment_amount: string
-  issued_date: string
-  first_due_date: string
-  status: string
+  first_due_date: string | null
   notes: string
   created_at: string
 }
@@ -130,6 +124,9 @@ export default function AdminLoansPage() {
   const [loanForm, setLoanForm]       = useState(emptyLoanForm)
   const [savingLoan, setSavingLoan]   = useState(false)
   const [members, setMembers]         = useState<Member[]>([])
+
+  // Repayments dialog
+  const [repaymentsLoanId, setRepaymentsLoanId] = useState<string | null>(null)
 
   // Loan products tab
   const [products, setProducts]     = useState<LoanProduct[]>([])
@@ -265,6 +262,7 @@ export default function AdminLoansPage() {
   }
 
   const activeProducts  = products.filter((p) => p.is_active)
+  const repaymentsLoan  = loans.find((l) => l.id === repaymentsLoanId)
   const filteredLoans   = memberFilter ? loans.filter((l) => l.member === memberFilter) : loans
 
   // ── Render ──────────────────────────────────────────────────────────────────
@@ -338,11 +336,12 @@ export default function AdminLoansPage() {
                       <TableHead>Member</TableHead>
                       <TableHead>Product</TableHead>
                       <TableHead className="text-right">Principal</TableHead>
-                      <TableHead className="text-right">Total Repayment</TableHead>
+                      <TableHead className="text-right">Total Due</TableHead>
+                      <TableHead className="text-right">Outstanding</TableHead>
                       <TableHead className="text-right">Monthly</TableHead>
                       <TableHead>Issued</TableHead>
-                      <TableHead>First Due</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -352,16 +351,26 @@ export default function AdminLoansPage() {
                           <p className="font-medium">{l.member_name}</p>
                           <p className="font-mono text-xs text-muted-foreground">{l.member_number}</p>
                         </TableCell>
-                        <TableCell className="text-sm">{l.loan_product_name}</TableCell>
+                        <TableCell className="min-w-36 text-sm whitespace-normal">{l.loan_product_name}</TableCell>
                         <TableCell className="text-right font-semibold">{fmt(l.principal_amount)}</TableCell>
                         <TableCell className="text-right">{fmt(l.total_repayment_amount)}</TableCell>
+                        <TableCell className="text-right font-medium">{fmt(l.outstanding_amount)}</TableCell>
                         <TableCell className="text-right">{fmt(l.monthly_installment_amount)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-sm">{l.issued_date}</TableCell>
-                        <TableCell className="whitespace-nowrap text-sm">{l.first_due_date}</TableCell>
+                        <TableCell className="whitespace-nowrap text-sm">
+                          <p>{l.issued_date ?? "—"}</p>
+                          {l.first_due_date && (
+                            <p className="text-xs text-muted-foreground">Due {l.first_due_date}</p>
+                          )}
+                        </TableCell>
                         <TableCell>
                           <Badge variant={l.status === "active" ? "default" : "secondary"}>
                             {l.status}
                           </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button variant="outline" size="sm" onClick={() => setRepaymentsLoanId(l.id)}>
+                            Repayments
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -386,10 +395,19 @@ export default function AdminLoansPage() {
                       <span>Product: <span className="text-foreground">{l.loan_product_name}</span></span>
                       <span>Principal: <span className="font-semibold text-foreground">{fmt(l.principal_amount)}</span></span>
                       <span>Total: <span className="text-foreground">{fmt(l.total_repayment_amount)}</span></span>
+                      <span>Outstanding: <span className="font-semibold text-foreground">{fmt(l.outstanding_amount)}</span></span>
                       <span>Monthly: <span className="text-foreground">{fmt(l.monthly_installment_amount)}</span></span>
                       <span>Issued: <span className="text-foreground">{l.issued_date}</span></span>
                       <span>First due: <span className="text-foreground">{l.first_due_date}</span></span>
                     </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-3 w-full"
+                      onClick={() => setRepaymentsLoanId(l.id)}
+                    >
+                      Repayments
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -493,6 +511,18 @@ export default function AdminLoansPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      {/* ── Repayments dialog ── */}
+      {repaymentsLoan && (
+        <LoanRepaymentsDialog
+          key={repaymentsLoan.id}
+          loan={repaymentsLoan}
+          onClose={() => setRepaymentsLoanId(null)}
+          onRecorded={(updated) =>
+            setLoans((prev) => prev.map((l) => (l.id === updated.id ? updated : l)))
+          }
+        />
+      )}
 
       {/* ── New Loan dialog ── */}
       <Dialog
