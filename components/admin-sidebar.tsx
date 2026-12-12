@@ -11,7 +11,6 @@ import {
   HandCoinsIcon,
   TrendingUpIcon,
   HeartHandshakeIcon,
-  FileBarChart2Icon,
   ReceiptIcon,
   HomeIcon,
   CircleDollarSignIcon,
@@ -54,7 +53,6 @@ const adminNav = [
   { title: "Loans", url: "/admin/loans", icon: HandCoinsIcon },
   { title: "Investments", url: "/admin/investments", icon: TrendingUpIcon },
   { title: "Social activities", url: "/admin/social-activities", icon: HeartHandshakeIcon },
-  { title: "Reports & audit", url: "/admin/reports", icon: FileBarChart2Icon },
   { title: "Other charges", url: "/admin/other-charges", icon: ReceiptIcon },
 ]
 
