@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/components/auth-provider"
-import { api, ApiError } from "@/lib/api"
+import { api, ApiError, LOGIN_PATH } from "@/lib/api"
 import { decodeToken } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import {
@@ -38,7 +38,7 @@ export function LoginForm({
 
     try {
       const { access, refresh } = await api.post<{ access: string; refresh: string }>(
-        "/api/v1/auth/token/",
+        LOGIN_PATH,
         { email, password }
       )
       login(access, refresh)
