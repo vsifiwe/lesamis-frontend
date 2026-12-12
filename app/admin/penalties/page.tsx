@@ -97,7 +97,7 @@ export default function AdminPenaltiesPage() {
     }
   }
 
-  const { filters, active, setFilter, clearFilters } = useFilters("penalties", {
+  const { filters, active, setFilter, clearFilters } = useFilters({
     search: "",
     type: "",
     cycle: "",

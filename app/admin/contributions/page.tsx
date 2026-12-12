@@ -241,8 +241,8 @@ export default function AdminContributionsPage() {
   const [savingAdvance, setSavingAdvance] = useState(false)
   const [members, setMembers] = useState<MemberOption[]>([])
 
-  const pendingFilters = useFilters("pending-obligations", { search: "", period: "", status: "" })
-  const receiptFilters = useFilters("receipts", noReceiptFilters)
+  const pendingFilters = useFilters({ search: "", period: "", status: "" })
+  const receiptFilters = useFilters(noReceiptFilters)
   const latestRequest = useRef(0)
 
   function changeReceiptFilter(name: keyof typeof noReceiptFilters, value: string) {

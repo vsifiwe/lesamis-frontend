@@ -212,7 +212,7 @@ export default function MembersPage() {
     }
   }
 
-  const { filters, active, setFilter, clearFilters } = useFilters("members", { search: "", status: "" })
+  const { filters, active, setFilter, clearFilters } = useFilters({ search: "", status: "" })
   const shown = members.filter(
     (m) =>
       matchesSearch(filters.search, m.first_name, m.last_name, m.member_number, m.email, m.phone) &&

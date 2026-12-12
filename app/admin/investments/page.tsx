@@ -197,7 +197,7 @@ export default function AdminInvestmentsPage() {
       setSavingProfit(false)
     }
   }
-  const { filters, active, setFilter, clearFilters } = useFilters("investments", {
+  const { filters, active, setFilter, clearFilters } = useFilters({
     search: "",
     type: "",
     status: "",

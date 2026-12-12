@@ -319,7 +319,7 @@ export function MemberContributionsView() {
       ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
     : []
 
-  const { filters, active, setFilter, clearFilters } = useFilters("my-contributions", { year: "", status: "" })
+  const { filters, active, setFilter, clearFilters } = useFilters({ year: "", status: "" })
   const shown = rows.filter(
     (row) => matchesYear(filters.year, rowYear(row)) && (!filters.status || row.status === filters.status)
   )

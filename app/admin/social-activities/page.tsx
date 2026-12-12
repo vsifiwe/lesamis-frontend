@@ -134,7 +134,7 @@ export default function SocialActivitiesPage() {
     }
   }
 
-  const { filters, active, setFilter, clearFilters } = useFilters("social-activities", {
+  const { filters, active, setFilter, clearFilters } = useFilters({
     search: "",
     category: "",
     fund: "",

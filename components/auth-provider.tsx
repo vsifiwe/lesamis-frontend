@@ -1,7 +1,6 @@
 "use client"
 
 import { createContext, useContext, useEffect, useState } from "react"
-import { clearSavedFilters } from "@/hooks/use-filters"
 import {
   type TokenPayload,
   clearTokens,
@@ -34,7 +33,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   function logout() {
     clearTokens()
-    clearSavedFilters()
     setUser(null)
   }
 

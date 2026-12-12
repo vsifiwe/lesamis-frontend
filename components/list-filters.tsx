@@ -35,7 +35,7 @@ export function FilterBar({
         )}
         {active && (
           <Button type="button" variant="ghost" size="sm" onClick={onClear}>
-            Clear filters
+            Reset filters
           </Button>
         )}
       </div>

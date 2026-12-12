@@ -185,7 +185,7 @@ export default function AdminMemberContributionsPage() {
     ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
   }, [data])
 
-  const { filters, active, setFilter, clearFilters } = useFilters(`member-contributions-${memberId}`, {
+  const { filters, active, setFilter, clearFilters } = useFilters({
     year: "",
     status: "",
   })

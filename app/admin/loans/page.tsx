@@ -143,9 +143,9 @@ export default function AdminLoansPage() {
   const [archiving, setArchiving]         = useState(false)
 
   // Loans filter
-  const { filters, active, setFilter, clearFilters } = useFilters("loans", {
+  const { filters, active, setFilter, clearFilters } = useFilters({
     search: "",
-    status: "",
+    status: "active",
     product: "",
     year: "",
   })
@@ -296,7 +296,7 @@ export default function AdminLoansPage() {
         {/* ── Loans tab ── */}
         <TabsContent value="loans" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">All loans issued to members.</p>
+            <p className="text-sm text-muted-foreground">Loans issued to members.</p>
             <Button size="sm" onClick={() => setNewLoanOpen(true)}>
               <PlusIcon className="mr-1.5 h-4 w-4" />
               New loan
@@ -318,7 +318,7 @@ export default function AdminLoansPage() {
               <SelectFilter
                 label="Status"
                 all="All statuses"
-                options={optionsFrom(loans.map((l) => l.status), statusLabel)}
+                options={optionsFrom(["active", ...loans.map((l) => l.status)], statusLabel)}
                 value={filters.status}
                 onChange={(v) => setFilter("status", v)}
               />
@@ -354,7 +354,11 @@ export default function AdminLoansPage() {
           )}
 
           {!loansLoading && !loansError && loans.length > 0 && filteredLoans.length === 0 && (
-            <NoMatches>No loans match these filters.</NoMatches>
+            <NoMatches>
+              {filters.status === "active"
+                ? "No active loans to show. Choose “All statuses” to include closed loans."
+                : "No loans match these filters."}
+            </NoMatches>
           )}
 
           {!loansLoading && !loansError && loans.length === 0 && (

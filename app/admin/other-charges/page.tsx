@@ -136,7 +136,7 @@ export default function AdminOtherChargesPage() {
       setSaving(false)
     }
   }
-  const { filters, active, setFilter, clearFilters } = useFilters("other-charges", {
+  const { filters, active, setFilter, clearFilters } = useFilters({
     search: "",
     type: "",
     direction: "",
