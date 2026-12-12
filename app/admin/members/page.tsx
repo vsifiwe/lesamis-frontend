@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/password-input"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import {
   Table,
@@ -422,10 +423,10 @@ export default function MembersPage() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="default_password">Default password</FieldLabel>
-                <Input
+                <PasswordInput
                   id="default_password"
                   name="default_password"
-                  type="password"
+                  autoComplete="new-password"
                   value={memberForm.default_password}
                   onChange={handleMemberFieldChange}
                   required
