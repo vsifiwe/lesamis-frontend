@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 import { api, ApiError } from "@/lib/api"
+import { formatDate, formatExactAmount } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -22,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-const METHOD_LABELS = { bank: "Bank", cash: "Cash", mobile_money: "Mobile Money" }
+const METHOD_LABELS = { bank: "Bank", cash: "Cash", mobile_money: "Mobile money" }
 
 export interface LoanRepayment {
   id: string
@@ -44,10 +45,6 @@ export interface RepayableLoan {
   issued_date: string | null
   status: string
   repayments: LoanRepayment[]
-}
-
-function fmt(n: string | number) {
-  return Number(n).toLocaleString("fr-RW", { minimumFractionDigits: 0 })
 }
 
 function today() {
@@ -99,7 +96,7 @@ export function LoanRepaymentsDialog<T extends RepayableLoan>({
       toast.success(
         updated.status === "closed"
           ? `Repayment recorded. ${updated.member_name}'s loan is fully repaid.`
-          : `Repayment recorded. ${fmt(updated.outstanding_amount)} outstanding.`
+          : `Repayment recorded. ${formatExactAmount(updated.outstanding_amount)} outstanding.`
       )
     } catch (err) {
       if (err instanceof ApiError) {
@@ -116,7 +113,7 @@ export function LoanRepaymentsDialog<T extends RepayableLoan>({
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Loan Repayments</DialogTitle>
+          <DialogTitle>Loan repayments</DialogTitle>
           <DialogDescription>
             {loan.member_name} · {loan.loan_product_name}
           </DialogDescription>
@@ -125,15 +122,15 @@ export function LoanRepaymentsDialog<T extends RepayableLoan>({
         <dl className="grid grid-cols-3 gap-2 rounded-lg border p-3 text-sm">
           <div>
             <dt className="text-xs text-muted-foreground">Total due</dt>
-            <dd className="tabular-nums">{fmt(loan.total_repayment_amount)}</dd>
+            <dd className="tabular-nums">{formatExactAmount(loan.total_repayment_amount)}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Paid</dt>
-            <dd className="tabular-nums">{fmt(loan.total_paid)}</dd>
+            <dd className="tabular-nums">{formatExactAmount(loan.total_paid)}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Outstanding</dt>
-            <dd className="font-semibold tabular-nums">{fmt(loan.outstanding_amount)}</dd>
+            <dd className="font-medium tabular-nums">{formatExactAmount(loan.outstanding_amount)}</dd>
           </div>
         </dl>
 
@@ -144,12 +141,12 @@ export function LoanRepaymentsDialog<T extends RepayableLoan>({
             {loan.repayments.map((r) => (
               <li key={r.id} className="flex items-start justify-between gap-3 px-3 py-2">
                 <div className="min-w-0">
-                  <p>{r.paid_date ?? "Undated (imported)"}</p>
+                  <p>{r.paid_date ? formatDate(r.paid_date) : "Undated (imported)"}</p>
                   <p className="truncate text-xs text-muted-foreground">
                     {[METHOD_LABELS[r.payment_method], r.notes].filter(Boolean).join(" · ")}
                   </p>
                 </div>
-                <span className="font-medium tabular-nums">{fmt(r.amount_paid)}</span>
+                <span className="font-medium tabular-nums">{formatExactAmount(r.amount_paid)}</span>
               </li>
             ))}
           </ul>
@@ -216,7 +213,7 @@ export function LoanRepaymentsDialog<T extends RepayableLoan>({
         <DialogFooter showCloseButton>
           {canRepay && (
             <Button type="submit" form="repayment-form" disabled={saving}>
-              {saving ? "Recording…" : "Record Repayment"}
+              {saving ? "Recording…" : "Record repayment"}
             </Button>
           )}
         </DialogFooter>

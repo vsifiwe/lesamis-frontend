@@ -1,16 +1,13 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import {
-  BriefcaseIcon,
-  HandCoinsIcon,
-  InfoIcon,
-  WalletIcon,
-} from "lucide-react"
-import { api, ApiError } from "@/lib/api"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { InfoIcon } from "lucide-react"
+import { FundSplit } from "@/components/fund-split"
+import { LedgerList } from "@/components/ledger-list"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { api, ApiError } from "@/lib/api"
+import { formatAmount, formatRwf } from "@/lib/format"
 
 interface FundAccount {
   id: string
@@ -28,6 +25,9 @@ interface FundSummary {
   expected_total: number
   available_for_investment: number
   realized_profits: number
+  cash_balance: number
+  loan_receivables: number
+  investment_assets: number
 }
 
 interface LoanSummary {
@@ -44,79 +44,38 @@ interface Investment {
   status: "active" | "exited" | "partial_exit"
 }
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(n) + " RWF"
-}
+// ── Cash calculation ──────────────────────────────────────────────────────────
 
-// ── Hero stat card ─────────────────────────────────────────────────────────────
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  explain,
-}: {
-  label: string
-  value: string
-  icon?: React.ElementType
-  explain?: React.ReactNode
-}) {
+function CashExplanation({ fund }: { fund: FundSummary }) {
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-        {Icon && <Icon className="h-4 w-4 text-muted-foreground" />}
-      </CardHeader>
-      <CardContent className="pt-0">
-        <div className="flex items-end justify-between gap-2">
-          <p className="text-3xl font-bold tracking-tight">{value}</p>
-          {explain && (
-            <HoverCard openDelay={100}>
-              <HoverCardTrigger asChild>
-                <button
-                  type="button"
-                  className="mb-0.5 flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                >
-                  <InfoIcon className="h-3 w-3" />
-                  Explain
-                </button>
-              </HoverCardTrigger>
-              <HoverCardContent className="w-56" side="top">
-                {explain}
-              </HoverCardContent>
-            </HoverCard>
-          )}
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
-
-// ── Detail table ───────────────────────────────────────────────────────────────
-
-function DetailTable({
-  title,
-  rows,
-}: {
-  title: string
-  rows: { label: string; value: string }[]
-}) {
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="pt-0 space-y-2">
-        {rows.map(({ label, value }) => (
-          <div key={label} className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">{label}</span>
-            <span className="font-medium tabular-nums">{value}</span>
+    <HoverCard openDelay={100}>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          className="flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+        >
+          <InfoIcon className="size-3" />
+          Explain
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent className="w-64" side="top">
+        <p className="mb-3 text-sm font-medium">How cash is calculated</p>
+        <dl className="space-y-1.5 text-sm tabular-nums">
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Money in</dt>
+            <dd>{formatAmount(fund.total_credit)}</dd>
           </div>
-        ))}
-      </CardContent>
-    </Card>
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Money out</dt>
+            <dd>−{formatAmount(fund.total_debit)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4 pt-1.5">
+            <dt className="font-medium">Cash available</dt>
+            <dd className="total-rule py-0.5 font-medium">{formatAmount(fund.current_available)}</dd>
+          </div>
+        </dl>
+      </HoverCardContent>
+    </HoverCard>
   )
 }
 
@@ -159,23 +118,23 @@ export default function AdminDashboardPage() {
   const extras = accounts.filter((a) => !ORDER.includes(a.code))
   const display = [...sorted, ...extras]
 
+  const fund = loans?.fund_summary
+
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">Overview of the group&apos;s finances and activity.</p>
+        <h1 className="text-2xl font-medium tracking-tight">Dashboard</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          What the group holds and where it is. All amounts in RWF.
+        </p>
       </div>
 
       {loading && (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-28 rounded-xl" />
-            ))}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-8">
+          <Skeleton className="h-80" />
+          <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-32 rounded-xl" />
+              <Skeleton key={i} className="h-40" />
             ))}
           </div>
         </div>
@@ -188,94 +147,73 @@ export default function AdminDashboardPage() {
       )}
 
       {!loading && !error && (
-        <div className="space-y-6">
-
-          {/* ── Hero KPIs ── */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            {loans?.fund_summary && (
-              <StatCard
-                label="Currently Available"
-                value={fmt(loans.fund_summary.current_available)}
-                icon={WalletIcon}
-                explain={
-                  <div className="space-y-1.5 text-sm">
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      How it&apos;s calculated
-                    </p>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total credits</span>
-                      <span className="font-medium text-green-600 dark:text-green-400">
-                        +{fmt(loans.fund_summary.total_credit)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total debits</span>
-                      <span className="font-medium text-destructive">
-                        −{fmt(loans.fund_summary.total_debit)}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex justify-between border-t pt-2">
-                      <span className="font-medium">Available</span>
-                      <span className="font-bold">{fmt(loans.fund_summary.current_available)}</span>
-                    </div>
-                  </div>
-                }
-              />
-            )}
-            {loans && (
-              <StatCard
-                label="Total Disbursed"
-                value={fmt(loans.total_loans_disbursed)}
-                icon={HandCoinsIcon}
-              />
-            )}
-            {investments.length > 0 && (
-              <StatCard
-                label="Total Invested"
-                value={fmt(totalInvested)}
-                icon={BriefcaseIcon}
-              />
-            )}
-          </div>
-
-          {/* ── Detail tables ── */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <DetailTable
-              title="Fund Accounts"
-              rows={display.map((a) => ({ label: a.name, value: fmt(a.balance) }))}
+        <div className="max-w-6xl space-y-10">
+          {fund && (
+            <FundSplit
+              title="Where the money is"
+              parts={[
+                {
+                  label: "Cash available",
+                  note: <CashExplanation fund={fund} />,
+                  amount: Number(fund.cash_balance),
+                  color: "cash",
+                },
+                {
+                  label: "Loans still to be repaid",
+                  amount: Number(fund.loan_receivables),
+                  color: "loans",
+                },
+                {
+                  label: "Investments",
+                  amount: Number(fund.investment_assets),
+                  color: "investments",
+                },
+              ]}
             />
-            {loans?.fund_summary && (
-              <DetailTable
-                title="Fund Overview"
+          )}
+
+          <div className="grid gap-x-12 gap-y-10 lg:grid-cols-2">
+            <LedgerList
+              title="Cash by fund"
+              rows={display.map((a) => ({ label: a.name, value: formatAmount(a.balance) }))}
+              total={{
+                label: "Cash available",
+                value: formatRwf(display.reduce((sum, a) => sum + Number(a.balance), 0)),
+              }}
+            />
+            {fund && (
+              <LedgerList
+                title="Fund overview"
                 rows={[
-                  { label: "Total Credits",            value: fmt(loans.fund_summary.total_credit) },
-                  { label: "Total Debits",             value: fmt(loans.fund_summary.total_debit) },
-                  { label: "Expected Total",           value: fmt(loans.fund_summary.expected_total) },
-                  { label: "Available for Investment", value: fmt(loans.fund_summary.available_for_investment) },
+                  { label: "Total credits", value: formatAmount(fund.total_credit) },
+                  { label: "Total debits", value: formatAmount(fund.total_debit) },
+                  { label: "Expected total", value: formatAmount(fund.expected_total) },
+                  { label: "Available for investment", value: formatAmount(fund.available_for_investment) },
                 ]}
               />
             )}
             {loans && (
-              <DetailTable
+              <LedgerList
                 title="Loans"
                 rows={[
-                  { label: "Expected Interest", value: fmt(loans.expected_interest) },
-                  { label: "Total Repaid",       value: fmt(loans.total_loan_interest_paid) },
+                  { label: "Total lent", value: formatAmount(loans.total_loans_disbursed) },
+                  { label: "Expected interest", value: formatAmount(loans.expected_interest) },
+                  { label: "Total repaid", value: formatAmount(loans.total_loan_interest_paid) },
                 ]}
               />
             )}
             {investments.length > 0 && (
-              <DetailTable
+              <LedgerList
                 title="Investments"
                 rows={[
-                  { label: "Total Profit",        value: fmt(totalProfit) },
-                  { label: "Return on Investment", value: `${roiPct.toFixed(1)}%` },
-                  { label: "Realized Profit",      value: fmt(loans?.fund_summary.realized_profits ?? 0) },
+                  { label: "Total invested", value: formatAmount(totalInvested) },
+                  { label: "Total profit", value: formatAmount(totalProfit) },
+                  { label: "Realized profit", value: formatAmount(fund?.realized_profits ?? 0) },
+                  { label: "Return on investment", value: `${roiPct.toFixed(1)}%` },
                 ]}
               />
             )}
           </div>
-
         </div>
       )}
     </>

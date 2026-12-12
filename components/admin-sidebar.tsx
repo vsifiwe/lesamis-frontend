@@ -41,6 +41,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Logo } from "@/components/logo-mark"
 import { Switch } from "@/components/ui/switch"
 import { useAuth } from "@/components/auth-provider"
 import { useMe } from "@/hooks/use-me"
@@ -52,16 +53,16 @@ const adminNav = [
   { title: "Penalties", url: "/admin/penalties", icon: TriangleAlertIcon },
   { title: "Loans", url: "/admin/loans", icon: HandCoinsIcon },
   { title: "Investments", url: "/admin/investments", icon: TrendingUpIcon },
-  { title: "Social Activities", url: "/admin/social-activities", icon: HeartHandshakeIcon },
-  { title: "Reports & Audit", url: "/admin/reports", icon: FileBarChart2Icon },
-  { title: "Other Charges", url: "/admin/other-charges", icon: ReceiptIcon },
+  { title: "Social activities", url: "/admin/social-activities", icon: HeartHandshakeIcon },
+  { title: "Reports & audit", url: "/admin/reports", icon: FileBarChart2Icon },
+  { title: "Other charges", url: "/admin/other-charges", icon: ReceiptIcon },
 ]
 
 const myInfoNav = [
   { title: "Home", url: "/admin/my", icon: HomeIcon },
-  { title: "My Contributions", url: "/admin/my/contributions", icon: CircleDollarSignIcon },
-  { title: "My Loans", url: "/admin/my/loans", icon: CreditCardIcon },
-  { title: "My Penalties", url: "/admin/my/penalties", icon: AlertCircleIcon },
+  { title: "My contributions", url: "/admin/my/contributions", icon: CircleDollarSignIcon },
+  { title: "My loans", url: "/admin/my/loans", icon: CreditCardIcon },
+  { title: "My penalties", url: "/admin/my/penalties", icon: AlertCircleIcon },
 ]
 
 export function AdminSidebar() {
@@ -83,7 +84,7 @@ export function AdminSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
               <Link href="/admin/dashboard">
-                <span className="text-base font-semibold">Les Amis</span>
+                <Logo />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -116,9 +117,9 @@ export function AdminSidebar() {
 
         <SidebarSeparator />
 
-        {/* My Information section */}
+        {/* My information section */}
         <SidebarGroup>
-          <SidebarGroupLabel>My Information</SidebarGroupLabel>
+          <SidebarGroupLabel>My information</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {myInfoNav.map((item) => (

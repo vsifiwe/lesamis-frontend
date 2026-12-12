@@ -5,7 +5,8 @@ import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { api, ApiError } from "@/lib/api"
-import { Badge } from "@/components/ui/badge"
+import { formatDate } from "@/lib/format"
+import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -52,7 +53,7 @@ interface ShareAccount {
   total_value: number
 }
 
-// ── New Member form ───────────────────────────────────────────────────────────
+// ── New member form ───────────────────────────────────────────────────────────
 
 const emptyMemberForm = {
   first_name: "",
@@ -64,7 +65,7 @@ const emptyMemberForm = {
   default_password: "",
 }
 
-// ── Adjust Shares form ────────────────────────────────────────────────────────
+// ── Adjust shares form ────────────────────────────────────────────────────────
 
 const emptyShareForm = {
   action: "INCREASE" as "INCREASE" | "DECREASE",
@@ -214,8 +215,8 @@ export default function MembersPage() {
       {/* Page header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Members</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-medium tracking-tight">Members</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             Manage group members and their status.
           </p>
         </div>
@@ -229,7 +230,7 @@ export default function MembersPage() {
           }}
         >
           <PlusIcon className="mr-1.5 h-4 w-4" />
-          New Member
+          New member
         </Button>
       </div>
 
@@ -279,11 +280,9 @@ export default function MembersPage() {
                     <TableCell>{m.email}</TableCell>
                     <TableCell>{m.phone}</TableCell>
                     <TableCell>{m.share_count}</TableCell>
-                    <TableCell>{m.join_date}</TableCell>
+                    <TableCell>{formatDate(m.join_date)}</TableCell>
                     <TableCell>
-                      <Badge variant={m.status === "active" ? "default" : "secondary"}>
-                        {m.status}
-                      </Badge>
+                      <StatusBadge status={m.status} />
                     </TableCell>
                     <TableCell className="w-10">
                       <MemberActionsMenu
@@ -304,7 +303,7 @@ export default function MembersPage() {
               <div key={m.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold">
+                    <p className="font-medium">
                       {m.first_name} {m.last_name}
                     </p>
                     <p className="font-mono text-xs text-muted-foreground">
@@ -312,9 +311,7 @@ export default function MembersPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant={m.status === "active" ? "default" : "secondary"}>
-                      {m.status}
-                    </Badge>
+                    <StatusBadge status={m.status} />
                     <MemberActionsMenu
                       member={m}
                       onAdjustShares={openShareDialog}
@@ -326,7 +323,7 @@ export default function MembersPage() {
                   <span className="text-foreground">{m.email}</span>
                   <span>{m.phone}</span>
                   <span>Shares: {m.share_count}</span>
-                  <span>Joined: {m.join_date}</span>
+                  <span>Joined: {formatDate(m.join_date)}</span>
                 </div>
               </div>
             ))}
@@ -334,7 +331,7 @@ export default function MembersPage() {
         </>
       )}
 
-      {/* ── New Member dialog ── */}
+      {/* ── New member dialog ── */}
       <Dialog
         open={newMemberOpen}
         onOpenChange={(v) => {
@@ -347,7 +344,7 @@ export default function MembersPage() {
       >
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Add New Member</DialogTitle>
+            <DialogTitle>Add new member</DialogTitle>
           </DialogHeader>
           <form id="new-member-form" onSubmit={handleCreateMember}>
             <FieldGroup>
@@ -438,18 +435,18 @@ export default function MembersPage() {
           </form>
           <DialogFooter showCloseButton>
             <Button type="submit" form="new-member-form" disabled={savingMember}>
-              {savingMember ? "Adding…" : "Add Member"}
+              {savingMember ? "Adding…" : "Add member"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── Adjust Shares dialog ── */}
+      {/* ── Adjust shares dialog ── */}
       <Dialog open={!!shareTarget} onOpenChange={(v) => { if (!v) closeShareDialog() }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              Adjust Shares —{" "}
+              Adjust shares —{" "}
               {shareTarget
                 ? `${shareTarget.first_name} ${shareTarget.last_name}`
                 : ""}
@@ -508,11 +505,11 @@ export default function MembersPage() {
                         }))
                       }
                       required
-                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                     >
                       <option value="cash">Cash</option>
                       <option value="bank">Bank</option>
-                      <option value="mobile_money">Mobile Money</option>
+                      <option value="mobile_money">Mobile money</option>
                     </select>
                   </Field>
 
@@ -565,10 +562,10 @@ function MemberActionsMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => onAdjustShares(member)}>
-          Adjust Shares
+          Adjust shares
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onViewContributions(member)}>
-          View Contributions
+          View contributions
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

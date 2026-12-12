@@ -1,15 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import {
-  AlertCircleIcon,
-  CircleDollarSignIcon,
-  CreditCardIcon,
-  LandmarkIcon,
-} from "lucide-react"
-
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { LedgerList } from "@/components/ledger-list"
+import { StatusBadge } from "@/components/status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -20,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { api, ApiError } from "@/lib/api"
+import { formatAmount, formatDate, formatRwf } from "@/lib/format"
 
 interface FundAccount {
   id: string
@@ -136,20 +130,8 @@ type ContributionRow =
       status: PurchaseItem["status"]
     }
 
-function fmt(n: number | string) {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Number(n)) + " RWF"
-}
-
 function cycleLabel(year: number, month: number) {
   return new Date(year, month - 1).toLocaleString("en-US", { month: "long", year: "numeric" })
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  })
 }
 
 function errorMessage(err: unknown, subject: string) {
@@ -173,51 +155,22 @@ function EmptyState({ children, destructive = false }: { children: React.ReactNo
   )
 }
 
-const CONTRIBUTION_STATUS_LABELS: Record<string, string> = {
-  confirmed: "Confirmed",
-  expected: "Expected",
-  partially_paid: "Partially Paid",
-  paid_unconfirmed: "Submitted",
-  unpaid: "Unpaid",
-}
-
-const CONTRIBUTION_STATUS_VARIANTS: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  confirmed: "default",
-  expected: "secondary",
-  partially_paid: "outline",
-  paid_unconfirmed: "secondary",
-  unpaid: "destructive",
-}
-
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cash: "Cash",
   bank: "Bank",
-  mobile_money: "Mobile Money",
-}
-
-const LOAN_STATUS_VARIANTS: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  active: "default",
-  closed: "secondary",
-  defaulted: "destructive",
-  cancelled: "outline",
-}
-
-const LOAN_STATUS_LABELS: Record<string, string> = {
-  active: "Active",
-  closed: "Closed",
-  defaulted: "Defaulted",
-  cancelled: "Cancelled",
+  mobile_money: "Mobile money",
 }
 
 const PENALTY_TYPE_LABELS: Record<string, string> = {
   late_penalty: "Late",
-  extra_late_penalty: "Extra Late",
+  extra_late_penalty: "Extra late",
   manual: "Manual",
 }
 
 export function MemberDashboardHome() {
   const [accounts, setAccounts] = useState<FundAccount[]>([])
   const [summary, setSummary] = useState<MemberSummary | null>(null)
+  const [loans, setLoans] = useState<Loan[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -225,99 +178,77 @@ export function MemberDashboardHome() {
     Promise.all([
       api.get<FundAccount[]>("/api/v1/fund-accounts/balances/"),
       api.get<MemberSummary>("/api/v1/me/summary/"),
+      api.get<Loan[]>("/api/v1/me/loans/"),
     ])
-      .then(([accs, memberSummary]) => {
+      .then(([accs, memberSummary, memberLoans]) => {
         setAccounts(accs)
         setSummary(memberSummary)
+        setLoans(memberLoans)
       })
       .catch((err) => setError(errorMessage(err, "dashboard")))
       .finally(() => setLoading(false))
   }, [])
+
+  // The summary only carries the amount borrowed, so add up what is left.
+  const activeLoans = loans.filter((loan) => loan.status === "active")
+  const loansOwed = activeLoans.reduce((sum, loan) => sum + Number(loan.outstanding_amount), 0)
 
   const order = ["CAPITAL", "SOCIAL", "SOCIAL_PLUS"]
   const sorted = order.map((code) => accounts.find((a) => a.code === code)).filter(Boolean) as FundAccount[]
   const extras = accounts.filter((a) => !order.includes(a.code))
   const display = [...sorted, ...extras]
 
-  const memberStats = [
-    {
-      label: "My Contributions",
-      value: summary ? fmt(summary.total_contributions) : "-",
-      icon: CircleDollarSignIcon,
-      description: "Total contributed to date",
-    },
-    {
-      label: "Active Loans",
-      value: summary ? `${summary.active_loans} (${fmt(summary.active_loan_amount)})` : "-",
-      icon: CreditCardIcon,
-      description: "Loans currently outstanding",
-    },
-    {
-      label: "Penalties",
-      value: summary ? fmt(summary.total_penalties) : "-",
-      icon: AlertCircleIcon,
-      description: "Outstanding penalties",
-    },
-  ]
-
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">My Information</h1>
-        <p className="text-sm text-muted-foreground">Welcome back. Here&apos;s a summary of your account.</p>
+        <h1 className="text-2xl font-medium tracking-tight">My information</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          What you have paid in and what you owe. All amounts in RWF.
+        </p>
       </div>
 
       {error && <EmptyState destructive>{error}</EmptyState>}
 
-      {!error && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {loading
-              ? Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)
-              : memberStats.map((stat) => (
-                  <Card key={stat.label}>
-                    <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-                      <CardTitle className="text-sm font-medium">{stat.label}</CardTitle>
-                      <stat.icon className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardHeader className="pt-0">
-                      <p className="text-2xl font-bold">{stat.value}</p>
-                      <CardDescription>{stat.description}</CardDescription>
-                    </CardHeader>
-                  </Card>
-                ))}
+      {!error && loading && (
+        <div className="max-w-6xl space-y-10">
+          <Skeleton className="h-32" />
+          <div className="grid gap-x-12 gap-y-10 lg:grid-cols-2">
+            <Skeleton className="h-40" />
+            <Skeleton className="h-40" />
           </div>
+        </div>
+      )}
 
-          <div>
-            <div className="mb-3 flex items-center gap-2">
-              <LandmarkIcon className="h-4 w-4 text-muted-foreground" />
-              <h2 className="text-sm font-semibold">Group Fund Balances</h2>
-            </div>
+      {!error && !loading && summary && (
+        <div className="max-w-6xl space-y-10">
+          <section className="border bg-card p-5 sm:p-6">
+            <h2 className="text-base font-medium">My contributions to date</h2>
+            <p className="mt-4 text-3xl font-medium tracking-tight tabular-nums sm:text-5xl">
+              {formatRwf(summary.total_contributions)}
+            </p>
+          </section>
 
-            {loading && (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <Skeleton key={i} className="h-24 rounded-xl" />
-                ))}
-              </div>
-            )}
-
-            {!loading && (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {display.map((account) => (
-                  <Card key={account.id}>
-                    <CardHeader className="pb-1">
-                      <CardTitle className="text-sm font-medium text-muted-foreground">{account.name}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-0">
-                      <p className="text-2xl font-bold tabular-nums">{fmt(account.balance)}</p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
+          <div className="grid gap-x-12 gap-y-10 lg:grid-cols-2">
+            <LedgerList
+              title="What I owe"
+              rows={[
+                {
+                  label: `Loans, ${activeLoans.length} active`,
+                  value: formatAmount(loansOwed),
+                },
+                { label: "Outstanding penalties", value: formatAmount(summary.total_penalties) },
+              ]}
+            />
+            <LedgerList
+              title="Group fund balances"
+              rows={display.map((a) => ({ label: a.name, value: formatAmount(a.balance) }))}
+              total={{
+                label: "Total",
+                value: formatRwf(display.reduce((sum, a) => sum + Number(a.balance), 0)),
+              }}
+            />
           </div>
-        </>
+        </div>
       )}
     </>
   )
@@ -373,7 +304,7 @@ export function MemberContributionsView() {
             outstanding: Number(p.amount_outstanding),
             label: `${p.shares_to_grant ?? p.share_count_snapshot} share${
               (p.shares_to_grant ?? p.share_count_snapshot) !== 1 ? "s" : ""
-            } x ${fmt(p.share_unit_value_snapshot)}`,
+            } × ${formatAmount(p.share_unit_value_snapshot)}`,
             status: p.status,
           })
         ),
@@ -383,8 +314,8 @@ export function MemberContributionsView() {
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">My Contributions</h1>
-        <p className="text-sm text-muted-foreground">Your personal contribution history and upcoming payments.</p>
+        <h1 className="text-2xl font-medium tracking-tight">My contributions</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Your personal contribution history and upcoming payments. All amounts in RWF.</p>
       </div>
 
       {loading && <Skeleton className="h-64 rounded-xl" />}
@@ -415,7 +346,7 @@ export function MemberContributionsView() {
                   <TableRow key={row.kind + row.id}>
                     <TableCell className="font-medium">
                       {row.kind === "purchase" ? (
-                        <span className="text-muted-foreground italic">Share Purchase</span>
+                        <span className="text-muted-foreground italic">Share purchase</span>
                       ) : (
                         cycleLabel(row.year, row.month)
                       )}
@@ -426,16 +357,14 @@ export function MemberContributionsView() {
                         ? PAYMENT_METHOD_LABELS[row.paymentMethod] ?? row.paymentMethod
                         : row.kind === "purchase"
                           ? <span className="text-xs">{row.label}</span>
-                          : "-"}
+                          : "—"}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">{fmt(row.amount)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">{formatAmount(row.amount)}</TableCell>
                     <TableCell className="text-right tabular-nums text-muted-foreground">
-                      {row.kind === "received" ? "-" : fmt(row.outstanding)}
+                      {row.kind === "received" ? "—" : formatAmount(row.outstanding)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Badge variant={CONTRIBUTION_STATUS_VARIANTS[row.status]}>
-                        {CONTRIBUTION_STATUS_LABELS[row.status] ?? row.status}
-                      </Badge>
+                      <StatusBadge status={row.status} />
                     </TableCell>
                   </TableRow>
                 ))
@@ -463,8 +392,8 @@ export function MemberLoansView() {
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">My Loans</h1>
-        <p className="text-sm text-muted-foreground">Your active and past loan records.</p>
+        <h1 className="text-2xl font-medium tracking-tight">My loans</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Your active and past loans. All amounts in RWF.</p>
       </div>
 
       {loading && <Skeleton className="h-64 rounded-xl" />}
@@ -478,7 +407,7 @@ export function MemberLoansView() {
                 <TableHead>Product</TableHead>
                 <TableHead>Issued</TableHead>
                 <TableHead className="text-right">Principal</TableHead>
-                <TableHead className="text-right">Total Repayment</TableHead>
+                <TableHead className="text-right">Total repayment</TableHead>
                 <TableHead className="text-right">Paid</TableHead>
                 <TableHead className="text-right">Outstanding</TableHead>
                 <TableHead className="text-right">Monthly</TableHead>
@@ -497,17 +426,15 @@ export function MemberLoansView() {
                   <TableRow key={loan.id}>
                     <TableCell className="font-medium">{loan.loan_product_name}</TableCell>
                     <TableCell className="text-muted-foreground">{formatDate(loan.issued_date)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(loan.principal_amount)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(loan.total_repayment_amount)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(loan.total_paid)}</TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">{fmt(loan.outstanding_amount)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatAmount(loan.principal_amount)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatAmount(loan.total_repayment_amount)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatAmount(loan.total_paid)}</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">{formatAmount(loan.outstanding_amount)}</TableCell>
                     <TableCell className="text-right tabular-nums text-muted-foreground">
-                      {fmt(loan.monthly_installment_amount)}
+                      {formatAmount(loan.monthly_installment_amount)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Badge variant={LOAN_STATUS_VARIANTS[loan.status]}>
-                        {LOAN_STATUS_LABELS[loan.status] ?? loan.status}
-                      </Badge>
+                      <StatusBadge status={loan.status} />
                     </TableCell>
                   </TableRow>
                 ))
@@ -535,8 +462,8 @@ export function MemberPenaltiesView() {
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">My Penalties</h1>
-        <p className="text-sm text-muted-foreground">Penalties issued to your account and their status.</p>
+        <h1 className="text-2xl font-medium tracking-tight">My penalties</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Penalties on your account and their status. All amounts in RWF.</p>
       </div>
 
       {loading && <Skeleton className="h-64 rounded-xl" />}
@@ -568,14 +495,10 @@ export function MemberPenaltiesView() {
                     <TableCell className="text-muted-foreground">
                       {PENALTY_TYPE_LABELS[penalty.penalty_type] ?? penalty.penalty_type}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{penalty.reason || "-"}</TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">{fmt(penalty.amount)}</TableCell>
+                    <TableCell className="text-muted-foreground">{penalty.reason || "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">{formatAmount(penalty.amount)}</TableCell>
                     <TableCell className="text-right">
-                      {penalty.waived ? (
-                        <Badge variant="secondary">Waived</Badge>
-                      ) : (
-                        <Badge variant="destructive">Outstanding</Badge>
-                      )}
+                      <StatusBadge status={penalty.waived ? "waived" : "outstanding"} />
                     </TableCell>
                   </TableRow>
                 ))

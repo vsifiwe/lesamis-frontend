@@ -5,7 +5,7 @@ import { useParams } from "next/navigation"
 import { ArrowLeftIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { api, ApiError } from "@/lib/api"
+import { formatAmount, formatDate } from "@/lib/format"
 
 interface Member {
   id: string
@@ -86,29 +87,7 @@ interface ContributionRow {
 const paymentMethodLabels: Record<string, string> = {
   cash: "Cash",
   bank: "Bank",
-  mobile_money: "Mobile Money",
-}
-
-const statusLabels: Record<string, string> = {
-  confirmed: "Confirmed",
-  expected: "Expected",
-  partially_paid: "Partially Paid",
-  paid_unconfirmed: "Submitted",
-  unpaid: "Unpaid",
-  historical: "Historical",
-}
-
-const statusVariants: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  confirmed: "default",
-  expected: "secondary",
-  partially_paid: "outline",
-  paid_unconfirmed: "secondary",
-  unpaid: "destructive",
-  historical: "outline",
-}
-
-function fmt(value: number | string) {
-  return Number(value).toLocaleString()
+  mobile_money: "Mobile money",
 }
 
 function cycleLabel(year: number, month: number) {
@@ -116,17 +95,9 @@ function cycleLabel(year: number, month: number) {
     .format(new Date(year, month - 1, 1))
 }
 
-function formatDate(date: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${date}T00:00:00`))
-}
-
 function fundTypeLabel(fundType: HistoricalItem["fund_type"]) {
   return fundType === "social_plus"
-    ? "Social Plus"
+    ? "Social+"
     : fundType.charAt(0).toUpperCase() + fundType.slice(1)
 }
 
@@ -184,7 +155,7 @@ export default function AdminMemberContributionsPage() {
         cycle: cycleLabel(item.cycle_year, item.cycle_month),
         date: item.due_date,
         dateLabel: `Due ${formatDate(item.due_date)}`,
-        source: "-",
+        source: "—",
         amount: item.total_amount_expected,
         outstanding: item.amount_outstanding,
         status: item.status,
@@ -194,10 +165,10 @@ export default function AdminMemberContributionsPage() {
         return {
           id: item.id,
           kind: "purchase" as const,
-          cycle: "Share Purchase",
+          cycle: "Share purchase",
           date: item.created_at.slice(0, 10),
           dateLabel: formatDate(item.created_at.slice(0, 10)),
-          source: `${shares} share${shares === 1 ? "" : "s"} × ${fmt(item.share_unit_value_snapshot)}`,
+          source: `${shares} share${shares === 1 ? "" : "s"} × ${formatAmount(item.share_unit_value_snapshot)}`,
           amount: item.total_amount_expected,
           outstanding: item.amount_outstanding,
           status: item.status,
@@ -216,10 +187,10 @@ export default function AdminMemberContributionsPage() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-xl font-semibold">
-            {data ? `${data.member.first_name} ${data.member.last_name}` : "Member Contributions"}
+          <h1 className="text-2xl font-medium tracking-tight">
+            {data ? `${data.member.first_name} ${data.member.last_name}` : "Member contributions"}
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {data
               ? `${data.member.member_number} · Contribution history, balances, and share purchases.`
               : "Contribution history, balances, and share purchases."}
@@ -260,14 +231,12 @@ export default function AdminMemberContributionsPage() {
                     <TableCell className="font-medium">{row.cycle}</TableCell>
                     <TableCell className="text-muted-foreground">{row.dateLabel}</TableCell>
                     <TableCell className="text-muted-foreground">{row.source}</TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">{fmt(row.amount)}</TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">{formatAmount(row.amount)}</TableCell>
                     <TableCell className="text-right text-muted-foreground tabular-nums">
-                      {row.outstanding === null ? "-" : fmt(row.outstanding)}
+                      {row.outstanding === null ? "—" : formatAmount(row.outstanding)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Badge variant={statusVariants[row.status] ?? "secondary"}>
-                        {statusLabels[row.status] ?? row.status}
-                      </Badge>
+                      <StatusBadge status={row.status} />
                     </TableCell>
                   </TableRow>
                 ))

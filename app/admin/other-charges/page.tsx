@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { api, ApiError } from "@/lib/api"
-import { Badge } from "@/components/ui/badge"
+import { formatAmount, formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -55,21 +55,13 @@ const emptyForm = {
   description: "",
 }
 
-function fmt(n: string | number) {
-  return Number(n).toLocaleString("fr-RW", { minimumFractionDigits: 0 })
-}
-
 function chargeTypeLabel(t: string) {
   switch (t) {
-    case "bank_charge":  return "Bank Charge"
+    case "bank_charge":  return "Bank charge"
     case "adjustment":   return "Adjustment"
     case "correction":   return "Correction"
     default:             return t
   }
-}
-
-function directionVariant(d: string): "default" | "outline" {
-  return d === "credit" ? "default" : "outline"
 }
 
 export default function AdminOtherChargesPage() {
@@ -142,12 +134,12 @@ export default function AdminOtherChargesPage() {
     <>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Other Charges</h1>
-          <p className="text-sm text-muted-foreground">Record bank charges, adjustments, and corrections.</p>
+          <h1 className="text-2xl font-medium tracking-tight">Other charges</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Record bank charges, adjustments, and corrections.</p>
         </div>
         <Button size="sm" onClick={() => setNewOpen(true)}>
           <PlusIcon className="mr-1.5 h-4 w-4" />
-          New Charge
+          New charge
         </Button>
       </div>
 
@@ -181,26 +173,20 @@ export default function AdminOtherChargesPage() {
                   <TableHead>Date</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Direction</TableHead>
-                  <TableHead>Fund Account</TableHead>
+                  <TableHead>Fund account</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead>Description</TableHead>
-                  <TableHead>Recorded By</TableHead>
+                  <TableHead>Recorded by</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {charges.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell className="text-sm">{c.charge_date}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{chargeTypeLabel(c.charge_type)}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={directionVariant(c.direction)}>
-                        {c.direction.charAt(0).toUpperCase() + c.direction.slice(1)}
-                      </Badge>
-                    </TableCell>
+                    <TableCell className="text-sm">{formatDate(c.charge_date)}</TableCell>
+                    <TableCell>{chargeTypeLabel(c.charge_type)}</TableCell>
+                    <TableCell>{c.direction.charAt(0).toUpperCase() + c.direction.slice(1)}</TableCell>
                     <TableCell className="text-sm">{c.fund_account_name}</TableCell>
-                    <TableCell className="text-right font-semibold">{fmt(c.amount)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatAmount(c.amount)}</TableCell>
                     <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
                       {c.description || "—"}
                     </TableCell>
@@ -217,15 +203,13 @@ export default function AdminOtherChargesPage() {
               <div key={c.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <div className="flex flex-wrap gap-1.5">
-                    <Badge variant="secondary">{chargeTypeLabel(c.charge_type)}</Badge>
-                    <Badge variant={directionVariant(c.direction)}>
-                      {c.direction.charAt(0).toUpperCase() + c.direction.slice(1)}
-                    </Badge>
+                    <span>{chargeTypeLabel(c.charge_type)}</span>
+                    <span className="text-muted-foreground">{c.direction.charAt(0).toUpperCase() + c.direction.slice(1)}</span>
                   </div>
-                  <span className="font-semibold">{fmt(c.amount)}</span>
+                  <span className="font-medium">{formatAmount(c.amount)}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
-                  <span>Date: <span className="text-foreground">{c.charge_date}</span></span>
+                  <span>Date: <span className="text-foreground">{formatDate(c.charge_date)}</span></span>
                   <span>Fund: <span className="text-foreground">{c.fund_account_name}</span></span>
                 </div>
                 {c.description && (
@@ -238,11 +222,11 @@ export default function AdminOtherChargesPage() {
         </>
       )}
 
-      {/* New Charge dialog */}
+      {/* New charge dialog */}
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>New Charge</DialogTitle>
+            <DialogTitle>New charge</DialogTitle>
           </DialogHeader>
           <form id="new-charge-form" onSubmit={handleSubmit}>
             <FieldGroup>
@@ -253,10 +237,10 @@ export default function AdminOtherChargesPage() {
                   value={form.charge_type}
                   onChange={(e) => set("charge_type", e.target.value)}
                   required
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="">Select a type…</option>
-                  <option value="bank_charge">Bank Charge</option>
+                  <option value="bank_charge">Bank charge</option>
                   <option value="adjustment">Adjustment</option>
                   <option value="correction">Correction</option>
                 </select>
@@ -268,7 +252,7 @@ export default function AdminOtherChargesPage() {
                   value={form.direction}
                   onChange={(e) => set("direction", e.target.value)}
                   required
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="">Select a direction…</option>
                   <option value="debit">Debit</option>
@@ -282,7 +266,7 @@ export default function AdminOtherChargesPage() {
                   value={form.fund_account}
                   onChange={(e) => set("fund_account", e.target.value)}
                   required
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                 >
                   <option value="">Select a fund account…</option>
                   {fundAccounts.map((fa) => (
@@ -333,7 +317,7 @@ export default function AdminOtherChargesPage() {
           </form>
           <DialogFooter showCloseButton>
             <Button type="submit" form="new-charge-form" disabled={saving}>
-              {saving ? "Saving…" : "Record Charge"}
+              {saving ? "Saving…" : "Record charge"}
             </Button>
           </DialogFooter>
         </DialogContent>

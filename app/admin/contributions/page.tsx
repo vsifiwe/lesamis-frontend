@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { api, ApiError } from "@/lib/api"
-import { Badge } from "@/components/ui/badge"
+import { formatAmount, formatDate } from "@/lib/format"
+import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -113,12 +114,8 @@ interface AdvancePreview {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function fmt(n: number | string) {
-  return Number(n).toLocaleString()
-}
-
 function methodLabel(m: string) {
-  return { cash: "Cash", bank: "Bank", mobile_money: "Mobile Money" }[m] ?? m
+  return { cash: "Cash", bank: "Bank", mobile_money: "Mobile money" }[m] ?? m
 }
 
 function obligationLabel(o: Obligation) {
@@ -439,18 +436,18 @@ export default function AdminContributionsPage() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Contributions</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-medium tracking-tight">Contributions</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             Track member obligations and payment receipts.
           </p>
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => setAdvanceDialogOpen(true)}>
-            Advance Payment
+            Advance payment
           </Button>
           <Button size="sm" onClick={() => setDialogOpen(true)}>
             <PlusIcon className="mr-1.5 h-4 w-4" />
-            New Receipt
+            New receipt
           </Button>
         </div>
       </div>
@@ -461,10 +458,10 @@ export default function AdminContributionsPage() {
         </div>
       )}
 
-      {/* ── Pending Obligations ── */}
+      {/* ── Pending obligations ── */}
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Pending Obligations
+        <h2 className="text-base font-medium">
+          Pending obligations
         </h2>
 
         {loading ? (
@@ -506,19 +503,19 @@ export default function AdminContributionsPage() {
                           <p>{obligationLabel(o)}</p>
                           {o.obligation_type === "share_purchase" && (
                             <p className="text-xs text-muted-foreground">
-                              {fmt(o.share_unit_value_snapshot)} per share
+                              {formatAmount(o.share_unit_value_snapshot)} per share
                             </p>
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right">{fmt(o.capital_amount_expected)}</TableCell>
-                      <TableCell className="text-right">{fmt(o.social_amount_expected)}</TableCell>
-                      <TableCell className="text-right">{fmt(o.social_plus_amount_expected)}</TableCell>
-                      <TableCell className="text-right">{fmt(o.amount_paid)}</TableCell>
-                      <TableCell className="text-right">{fmt(o.amount_outstanding)}</TableCell>
-                      <TableCell className="text-right font-semibold">{fmt(o.total_amount_expected)}</TableCell>
+                      <TableCell className="text-right">{formatAmount(o.capital_amount_expected)}</TableCell>
+                      <TableCell className="text-right">{formatAmount(o.social_amount_expected)}</TableCell>
+                      <TableCell className="text-right">{formatAmount(o.social_plus_amount_expected)}</TableCell>
+                      <TableCell className="text-right">{formatAmount(o.amount_paid)}</TableCell>
+                      <TableCell className="text-right">{formatAmount(o.amount_outstanding)}</TableCell>
+                      <TableCell className="text-right font-medium">{formatAmount(o.total_amount_expected)}</TableCell>
                       <TableCell>
-                        <Badge variant="secondary">{o.status}</Badge>
+                        <StatusBadge status={o.status} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -532,19 +529,19 @@ export default function AdminContributionsPage() {
                 <div key={o.id} className="rounded-lg border p-4 text-sm">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <div>
-                      <p className="font-semibold">{o.member_name}</p>
+                      <p className="font-medium">{o.member_name}</p>
                       <p className="font-mono text-xs text-muted-foreground">{o.member_number}</p>
                     </div>
-                    <Badge variant="secondary">{o.status}</Badge>
+                    <StatusBadge status={o.status} />
                   </div>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
                     <span className="col-span-2 text-foreground">{obligationLabel(o)}</span>
-                    <span>Capital: {fmt(o.capital_amount_expected)}</span>
-                    <span>Social: {fmt(o.social_amount_expected)}</span>
-                    <span>Social+: {fmt(o.social_plus_amount_expected)}</span>
-                    <span>Paid: {fmt(o.amount_paid)}</span>
-                    <span>Outstanding: {fmt(o.amount_outstanding)}</span>
-                    <span className="font-semibold text-foreground">Total: {fmt(o.total_amount_expected)}</span>
+                    <span>Capital: {formatAmount(o.capital_amount_expected)}</span>
+                    <span>Social: {formatAmount(o.social_amount_expected)}</span>
+                    <span>Social+: {formatAmount(o.social_plus_amount_expected)}</span>
+                    <span>Paid: {formatAmount(o.amount_paid)}</span>
+                    <span>Outstanding: {formatAmount(o.amount_outstanding)}</span>
+                    <span className="font-medium text-foreground">Total: {formatAmount(o.total_amount_expected)}</span>
                   </div>
                 </div>
               ))}
@@ -558,7 +555,7 @@ export default function AdminContributionsPage() {
       {/* ── Receipts ── */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 className="text-base font-medium">
             Receipts
           </h2>
           <div className="flex items-center gap-2">
@@ -613,7 +610,7 @@ export default function AdminContributionsPage() {
                 <TableBody>
                   {receipts.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell className="whitespace-nowrap">{r.received_date}</TableCell>
+                      <TableCell className="whitespace-nowrap">{formatDate(r.received_date)}</TableCell>
                       <TableCell>
                         {r.items.length > 0 ? (
                           <div className="space-y-0.5">
@@ -624,7 +621,7 @@ export default function AdminContributionsPage() {
                                   {i.member_number}
                                 </span>
                                 <span className="text-xs text-muted-foreground">
-                                  — {fmt(i.amount_applied)}
+                                  — {formatAmount(i.amount_applied)}
                                 </span>
                               </div>
                             ))}
@@ -633,16 +630,12 @@ export default function AdminContributionsPage() {
                           <span className="text-muted-foreground">{r.notes || "—"}</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right font-semibold">
-                        {fmt(r.amount_received)}
+                      <TableCell className="text-right font-medium">
+                        {formatAmount(r.amount_received)}
                       </TableCell>
+                      <TableCell>{methodLabel(r.payment_method)}</TableCell>
                       <TableCell>
-                        <Badge variant="secondary">{methodLabel(r.payment_method)}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={r.status === "confirmed" ? "default" : "secondary"}>
-                          {r.status}
-                        </Badge>
+                        <StatusBadge status={r.status} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -655,14 +648,12 @@ export default function AdminContributionsPage() {
               {receipts.map((r) => (
                 <div key={r.id} className="rounded-lg border p-4 text-sm">
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">{r.received_date}</span>
-                    <span className="font-semibold">{fmt(r.amount_received)}</span>
+                    <span className="text-muted-foreground">{formatDate(r.received_date)}</span>
+                    <span className="font-medium">{formatAmount(r.amount_received)}</span>
                   </div>
                   <div className="mb-2 flex gap-2">
-                    <Badge variant="secondary">{methodLabel(r.payment_method)}</Badge>
-                    <Badge variant={r.status === "confirmed" ? "default" : "secondary"}>
-                      {r.status}
-                    </Badge>
+                    <span className="text-muted-foreground">{methodLabel(r.payment_method)}</span>
+                    <StatusBadge status={r.status} />
                   </div>
                   {r.items.length > 0 ? (
                     <div className="space-y-0.5">
@@ -672,7 +663,7 @@ export default function AdminContributionsPage() {
                             {i.member_name}{" "}
                             <span className="font-mono text-xs">({i.member_number})</span>
                           </span>
-                          <span>{fmt(i.amount_applied)}</span>
+                          <span>{formatAmount(i.amount_applied)}</span>
                         </div>
                       ))}
                     </div>
@@ -686,11 +677,11 @@ export default function AdminContributionsPage() {
         )}
       </div>
 
-      {/* ── Create Receipt Dialog ── */}
+      {/* ── Create receipt Dialog ── */}
       <Dialog open={dialogOpen} onOpenChange={(v) => { if (!v) closeDialog() }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>New Receipt</DialogTitle>
+            <DialogTitle>New receipt</DialogTitle>
           </DialogHeader>
 
           <form id="receipt-form" onSubmit={handleSubmit}>
@@ -739,7 +730,7 @@ export default function AdminContributionsPage() {
                 {Object.keys(form.selections).length > 0 && (
                   <p className="pt-1 text-right text-xs text-muted-foreground">
                     Total:{" "}
-                    <span className="font-semibold text-foreground">{fmt(total)}</span>
+                    <span className="total-rule inline-block py-0.5 font-medium text-foreground tabular-nums">{formatAmount(total)}</span>
                   </p>
                 )}
               </Field>
@@ -757,7 +748,7 @@ export default function AdminContributionsPage() {
                     <SelectContent>
                       <SelectItem value="cash">Cash</SelectItem>
                       <SelectItem value="bank">Bank</SelectItem>
-                      <SelectItem value="mobile_money">Mobile Money</SelectItem>
+                      <SelectItem value="mobile_money">Mobile money</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
@@ -787,7 +778,7 @@ export default function AdminContributionsPage() {
 
           <DialogFooter showCloseButton>
             <Button type="submit" form="receipt-form" disabled={saving}>
-              {saving ? "Saving…" : "Create Receipt"}
+              {saving ? "Saving…" : "Create receipt"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -796,7 +787,7 @@ export default function AdminContributionsPage() {
       <Dialog open={advanceDialogOpen} onOpenChange={(v) => { if (!v) closeAdvanceDialog() }}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Advance Payment</DialogTitle>
+            <DialogTitle>Advance payment</DialogTitle>
           </DialogHeader>
 
           <form id="advance-payment-form" onSubmit={handlePreviewAdvance}>
@@ -857,7 +848,7 @@ export default function AdminContributionsPage() {
                   <SelectContent>
                     <SelectItem value="cash">Cash</SelectItem>
                     <SelectItem value="bank">Bank</SelectItem>
-                    <SelectItem value="mobile_money">Mobile Money</SelectItem>
+                    <SelectItem value="mobile_money">Mobile money</SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
@@ -882,11 +873,11 @@ export default function AdminContributionsPage() {
                         <div>
                           <p className="font-medium">{month.label}</p>
                           <p className="text-xs text-muted-foreground">
-                            Capital {fmt(month.capital_amount_expected)} / Social {fmt(month.social_amount_expected)} / Social+ {fmt(month.social_plus_amount_expected)}
+                            Capital {formatAmount(month.capital_amount_expected)} / Social {formatAmount(month.social_amount_expected)} / Social+ {formatAmount(month.social_plus_amount_expected)}
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="font-medium">{fmt(month.amount_outstanding)}</p>
+                          <p className="font-medium">{formatAmount(month.amount_outstanding)}</p>
                           <p className="text-xs text-muted-foreground">
                             Outstanding
                           </p>
@@ -894,8 +885,8 @@ export default function AdminContributionsPage() {
                       </div>
                     ))}
                   </div>
-                  <div className="border-t px-3 py-2 text-right text-sm font-semibold">
-                    Total: {fmt(advancePreview.amount_received)}
+                  <div className="border-t px-3 py-2 text-right text-sm font-medium">
+                    Total <span className="total-rule ml-3 inline-block py-0.5 tabular-nums">{formatAmount(advancePreview.amount_received)}</span>
                   </div>
                 </div>
               )}
@@ -905,7 +896,7 @@ export default function AdminContributionsPage() {
           <DialogFooter showCloseButton>
             {advancePreview ? (
               <Button type="button" onClick={handleCreateAdvance} disabled={savingAdvance}>
-                {savingAdvance ? "Saving…" : "Create Advance Payment"}
+                {savingAdvance ? "Saving…" : "Record advance payment"}
               </Button>
             ) : (
               <Button type="submit" form="advance-payment-form" disabled={previewLoading}>

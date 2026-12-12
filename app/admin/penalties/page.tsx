@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
 import { api, ApiError } from "@/lib/api"
-import { Badge } from "@/components/ui/badge"
+import { formatAmount, formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -47,14 +47,10 @@ interface Penalty {
 function penaltyTypeLabel(type: string) {
   switch (type) {
     case "late_penalty":       return "Late"
-    case "extra_late_penalty": return "Extra Late"
+    case "extra_late_penalty": return "Extra late"
     case "manual":             return "Manual"
     default:                   return type
   }
-}
-
-function fmt(n: string | number) {
-  return Number(n).toLocaleString("fr-RW", { minimumFractionDigits: 0 })
 }
 
 export default function AdminPenaltiesPage() {
@@ -84,7 +80,7 @@ export default function AdminPenaltiesPage() {
     try {
       const updated = await api.patch<Penalty>(`/api/v1/penalties/${waiveTarget.id}/waive/`)
       setPenalties((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
-      toast.success(`Penalty of ${fmt(waiveTarget.amount)} waived.`)
+      toast.success(`Penalty of ${formatAmount(waiveTarget.amount)} waived.`)
       setWaiveTarget(null)
     } catch (err) {
       if (err instanceof ApiError) {
@@ -104,8 +100,8 @@ export default function AdminPenaltiesPage() {
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">Penalties</h1>
-        <p className="text-sm text-muted-foreground">View and manage penalties issued to members.</p>
+        <h1 className="text-2xl font-medium tracking-tight">Penalties</h1>
+        <p className="mt-1 text-sm text-muted-foreground">View and manage penalties issued to members.</p>
       </div>
 
       {loading && (
@@ -133,9 +129,9 @@ export default function AdminPenaltiesPage() {
           {/* Outstanding */}
           <section>
             <div className="mb-3 flex items-center gap-2">
-              <h2 className="text-sm font-medium text-muted-foreground">Outstanding</h2>
+              <h2 className="text-base font-medium">Outstanding</h2>
               {outstanding.length > 0 && (
-                <Badge variant="destructive">{outstanding.length}</Badge>
+                <span className="text-sm text-muted-foreground tabular-nums">{outstanding.length}</span>
               )}
             </div>
 
@@ -167,14 +163,12 @@ export default function AdminPenaltiesPage() {
                             <p className="font-mono text-xs text-muted-foreground">{p.member_number}</p>
                           </TableCell>
                           <TableCell className="text-sm">{p.cycle}</TableCell>
-                          <TableCell>
-                            <Badge variant="secondary">{penaltyTypeLabel(p.penalty_type)}</Badge>
-                          </TableCell>
+                          <TableCell>{penaltyTypeLabel(p.penalty_type)}</TableCell>
                           <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
                             {p.reason || "—"}
                           </TableCell>
-                          <TableCell className="text-right font-semibold">
-                            {fmt(p.amount)}
+                          <TableCell className="text-right font-medium">
+                            {formatAmount(p.amount)}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">
                             {p.auto_generated ? "Auto" : "Manual"}
@@ -208,11 +202,11 @@ export default function AdminPenaltiesPage() {
                     <div key={p.id} className="rounded-lg border p-4 text-sm">
                       <div className="mb-2 flex items-start justify-between gap-2">
                         <div>
-                          <p className="font-semibold">{p.member_name}</p>
+                          <p className="font-medium">{p.member_name}</p>
                           <p className="font-mono text-xs text-muted-foreground">{p.member_number}</p>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <Badge variant="secondary">{penaltyTypeLabel(p.penalty_type)}</Badge>
+                          <span className="text-muted-foreground">{penaltyTypeLabel(p.penalty_type)}</span>
                           {p.auto_generated && p.receipt === null && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -232,7 +226,7 @@ export default function AdminPenaltiesPage() {
                       </div>
                       <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
                         <span>Cycle: <span className="text-foreground">{p.cycle}</span></span>
-                        <span>Amount: <span className="font-semibold text-foreground">{fmt(p.amount)}</span></span>
+                        <span>Amount: <span className="font-medium text-foreground">{formatAmount(p.amount)}</span></span>
                         {p.reason && (
                           <span className="col-span-2 truncate">Reason: {p.reason}</span>
                         )}
@@ -248,7 +242,7 @@ export default function AdminPenaltiesPage() {
           {waived.length > 0 && (
             <section>
               <div className="mb-3 flex items-center gap-2">
-                <h2 className="text-sm font-medium text-muted-foreground">Waived</h2>
+                <h2 className="text-base font-medium">Waived</h2>
                 <span className="text-xs text-muted-foreground">({waived.length})</span>
               </div>
 
@@ -273,17 +267,15 @@ export default function AdminPenaltiesPage() {
                           <p className="font-mono text-xs text-muted-foreground">{p.member_number}</p>
                         </TableCell>
                         <TableCell className="text-sm">{p.cycle}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{penaltyTypeLabel(p.penalty_type)}</Badge>
-                        </TableCell>
+                        <TableCell>{penaltyTypeLabel(p.penalty_type)}</TableCell>
                         <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
                           {p.reason || "—"}
                         </TableCell>
-                        <TableCell className="text-right font-semibold">
-                          {fmt(p.amount)}
+                        <TableCell className="text-right font-medium">
+                          {formatAmount(p.amount)}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
-                          {p.waived_at ? new Date(p.waived_at).toLocaleDateString() : "—"}
+                          {formatDate(p.waived_at)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -297,17 +289,17 @@ export default function AdminPenaltiesPage() {
                   <div key={p.id} className="rounded-lg border p-4 text-sm opacity-60">
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-semibold">{p.member_name}</p>
+                        <p className="font-medium">{p.member_name}</p>
                         <p className="font-mono text-xs text-muted-foreground">{p.member_number}</p>
                       </div>
-                      <Badge variant="outline">{penaltyTypeLabel(p.penalty_type)}</Badge>
+                      <span className="text-muted-foreground">{penaltyTypeLabel(p.penalty_type)}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
                       <span>Cycle: <span className="text-foreground">{p.cycle}</span></span>
-                      <span>Amount: <span className="font-semibold text-foreground">{fmt(p.amount)}</span></span>
+                      <span>Amount: <span className="font-medium text-foreground">{formatAmount(p.amount)}</span></span>
                       {p.waived_at && (
                         <span className="col-span-2">
-                          Waived: {new Date(p.waived_at).toLocaleDateString()}
+                          Waived: {formatDate(p.waived_at)}
                         </span>
                       )}
                     </div>
@@ -327,7 +319,7 @@ export default function AdminPenaltiesPage() {
           </DialogHeader>
           {waiveTarget && (
             <p className="text-sm text-muted-foreground">
-              This will waive the <span className="font-medium text-foreground">{fmt(waiveTarget.amount)} RWF</span> {penaltyTypeLabel(waiveTarget.penalty_type).toLowerCase()} penalty
+              This will waive the <span className="font-medium text-foreground">{formatAmount(waiveTarget.amount)} RWF</span> {penaltyTypeLabel(waiveTarget.penalty_type).toLowerCase()} penalty
               for <span className="font-medium text-foreground">{waiveTarget.member_name}</span> ({waiveTarget.cycle}).
               The obligation total will be reduced by the same amount.
             </p>
