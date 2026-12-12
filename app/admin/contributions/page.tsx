@@ -1,11 +1,14 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { DateFilter, FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesSearch, optionsFrom } from "@/lib/filter"
 import { formatAmount, formatDate } from "@/lib/format"
-import { StatusBadge } from "@/components/status-badge"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -126,6 +129,22 @@ function obligationLabel(o: Obligation) {
   return o.cycle
 }
 
+const SHARE_PURCHASE = "share_purchase"
+
+function obligationPeriod(o: Obligation) {
+  return o.obligation_type === "share_purchase" ? SHARE_PURCHASE : o.cycle
+}
+
+const METHOD_OPTIONS = ["bank", "cash", "mobile_money"].map((m) => ({ value: m, label: methodLabel(m) }))
+
+const noReceiptFilters = { member: "", payment_method: "", received_from: "", received_to: "" }
+
+// Receipts come a page at a time, so the server does the filtering.
+function receiptsPath(filters: typeof noReceiptFilters) {
+  const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString()
+  return `/api/v1/receipts/${query ? `?${query}` : ""}`
+}
+
 function cursorPath(url: string) {
   try {
     const parsed = new URL(url)
@@ -222,32 +241,44 @@ export default function AdminContributionsPage() {
   const [savingAdvance, setSavingAdvance] = useState(false)
   const [members, setMembers] = useState<MemberOption[]>([])
 
+  const pendingFilters = useFilters("pending-obligations", { search: "", period: "", status: "" })
+  const receiptFilters = useFilters("receipts", noReceiptFilters)
+  const latestRequest = useRef(0)
+
+  function changeReceiptFilter(name: keyof typeof noReceiptFilters, value: string) {
+    receiptFilters.setFilter(name, value)
+    void loadReceipts(receiptsPath({ ...receiptFilters.filters, [name]: value }))
+  }
+
   function applyReceiptPage(page: CursorPage<Receipt>) {
     setReceipts(page.results)
     setReceiptNext(page.next)
     setReceiptPrevious(page.previous)
   }
 
-  async function loadReceipts(path = "/api/v1/receipts/") {
+  async function loadReceipts(path: string) {
+    const request = ++latestRequest.current
     setReceiptsLoading(true)
     try {
       const page = await api.get<CursorPage<Receipt>>(path)
-      applyReceiptPage(page)
+      // Ignore an answer that a newer filter has overtaken.
+      if (request === latestRequest.current) applyReceiptPage(page)
     } catch (err) {
+      if (request !== latestRequest.current) return
       setError(
         err instanceof ApiError
           ? `Failed to load receipts (${err.status})`
           : "Could not reach the server."
       )
     } finally {
-      setReceiptsLoading(false)
+      if (request === latestRequest.current) setReceiptsLoading(false)
     }
   }
 
   useEffect(() => {
     Promise.all([
       api.get<Obligation[]>("/api/v1/obligations/"),
-      api.get<CursorPage<Receipt>>("/api/v1/receipts/"),
+      api.get<CursorPage<Receipt>>(receiptsPath(receiptFilters.filters)),
       api.get<MemberOption[]>("/api/v1/members/"),
     ])
       .then(([obs, receiptPage, memberList]) => {
@@ -263,9 +294,17 @@ export default function AdminContributionsPage() {
         )
       })
       .finally(() => setLoading(false))
+    // Load once; later filter changes go through changeReceiptFilter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const pending = obligations.filter((o) => o.status !== "confirmed")
+  const shownPending = pending.filter(
+    (o) =>
+      matchesSearch(pendingFilters.filters.search, o.member_name, o.member_number) &&
+      (!pendingFilters.filters.period || obligationPeriod(o) === pendingFilters.filters.period) &&
+      (!pendingFilters.filters.status || o.status === pendingFilters.filters.status)
+  )
 
   // ── Receipt form helpers ────────────────────────────────────────────────────
 
@@ -360,7 +399,7 @@ export default function AdminContributionsPage() {
       })
       const [refreshedObligations, refreshedReceipts] = await Promise.all([
         api.get<Obligation[]>("/api/v1/obligations/"),
-        api.get<CursorPage<Receipt>>("/api/v1/receipts/"),
+        api.get<CursorPage<Receipt>>(receiptsPath(receiptFilters.filters)),
       ])
       setObligations(refreshedObligations)
       applyReceiptPage(refreshedReceipts)
@@ -406,7 +445,7 @@ export default function AdminContributionsPage() {
 
       const [refreshedObligations, refreshedReceipts] = await Promise.all([
         api.get<Obligation[]>("/api/v1/obligations/"),
-        api.get<CursorPage<Receipt>>("/api/v1/receipts/"),
+        api.get<CursorPage<Receipt>>(receiptsPath(receiptFilters.filters)),
       ])
       setObligations(refreshedObligations)
       applyReceiptPage(refreshedReceipts)
@@ -434,7 +473,7 @@ export default function AdminContributionsPage() {
   return (
     <>
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-medium tracking-tight">Contributions</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -464,6 +503,37 @@ export default function AdminContributionsPage() {
           Pending obligations
         </h2>
 
+        {!loading && pending.length > 0 && (
+          <FilterBar
+            summary={`${shownPending.length} of ${pending.length} obligations`}
+            active={pendingFilters.active}
+            onClear={pendingFilters.clearFilters}
+          >
+            <SearchFilter
+              label="Search pending obligations"
+              placeholder="Member name or number"
+              value={pendingFilters.filters.search}
+              onChange={(v) => pendingFilters.setFilter("search", v)}
+            />
+            <SelectFilter
+              label="Type"
+              all="All types"
+              options={optionsFrom(pending.map(obligationPeriod), (p) =>
+                p === SHARE_PURCHASE ? "Share purchases" : p
+              ).reverse()}
+              value={pendingFilters.filters.period}
+              onChange={(v) => pendingFilters.setFilter("period", v)}
+            />
+            <SelectFilter
+              label="Status"
+              all="All statuses"
+              options={optionsFrom(pending.map((o) => o.status), statusLabel)}
+              value={pendingFilters.filters.status}
+              onChange={(v) => pendingFilters.setFilter("status", v)}
+            />
+          </FilterBar>
+        )}
+
         {loading ? (
           <>
             <div className="hidden md:block"><TableSkeleton rows={4} cols={9} /></div>
@@ -473,6 +543,8 @@ export default function AdminContributionsPage() {
           <div className="flex items-center justify-center rounded-lg border border-dashed py-12 text-sm text-muted-foreground">
             No pending obligations.
           </div>
+        ) : shownPending.length === 0 ? (
+          <NoMatches>No obligations match these filters.</NoMatches>
         ) : (
           <>
             {/* Desktop */}
@@ -492,7 +564,7 @@ export default function AdminContributionsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pending.map((o) => (
+                  {shownPending.map((o) => (
                     <TableRow key={o.id}>
                       <TableCell>
                         <p className="font-medium">{o.member_name}</p>
@@ -525,7 +597,7 @@ export default function AdminContributionsPage() {
 
             {/* Mobile */}
             <div className="flex flex-col gap-3 md:hidden">
-              {pending.map((o) => (
+              {shownPending.map((o) => (
                 <div key={o.id} className="rounded-lg border p-4 text-sm">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <div>
@@ -584,6 +656,48 @@ export default function AdminContributionsPage() {
           </div>
         </div>
 
+        {!loading && (receipts.length > 0 || receiptFilters.active) && (
+          <FilterBar
+            active={receiptFilters.active}
+            onClear={() => {
+              receiptFilters.clearFilters()
+              void loadReceipts(receiptsPath(noReceiptFilters))
+            }}
+          >
+            <SelectFilter
+              label="Member"
+              all="All members"
+              options={members
+                .map((m) => ({
+                  value: m.id,
+                  label: `${m.first_name} ${m.last_name}`.trim() + ` (${m.member_number})`,
+                }))
+                .sort((a, b) => a.label.localeCompare(b.label))}
+              value={receiptFilters.filters.member}
+              onChange={(v) => changeReceiptFilter("member", v)}
+            />
+            <SelectFilter
+              label="Payment method"
+              all="All methods"
+              options={METHOD_OPTIONS}
+              value={receiptFilters.filters.payment_method}
+              onChange={(v) => changeReceiptFilter("payment_method", v)}
+            />
+            <DateFilter
+              label="From"
+              value={receiptFilters.filters.received_from}
+              max={receiptFilters.filters.received_to}
+              onChange={(v) => changeReceiptFilter("received_from", v)}
+            />
+            <DateFilter
+              label="To"
+              value={receiptFilters.filters.received_to}
+              min={receiptFilters.filters.received_from}
+              onChange={(v) => changeReceiptFilter("received_to", v)}
+            />
+          </FilterBar>
+        )}
+
         {loading || receiptsLoading ? (
           <>
             <div className="hidden md:block"><TableSkeleton rows={3} cols={5} /></div>
@@ -591,7 +705,7 @@ export default function AdminContributionsPage() {
           </>
         ) : receipts.length === 0 ? (
           <div className="flex items-center justify-center rounded-lg border border-dashed py-12 text-sm text-muted-foreground">
-            No receipts yet.
+            {receiptFilters.active ? "No receipts match these filters." : "No receipts yet."}
           </div>
         ) : (
           <>

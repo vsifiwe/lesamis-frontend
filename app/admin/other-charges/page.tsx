@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesSearch, matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
 import { formatAmount, formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import {
@@ -53,6 +56,10 @@ const emptyForm = {
   amount: "",
   charge_date: today,
   description: "",
+}
+
+function directionLabel(d: string) {
+  return d === "credit" ? "Credit" : "Debit"
 }
 
 function chargeTypeLabel(t: string) {
@@ -129,6 +136,21 @@ export default function AdminOtherChargesPage() {
       setSaving(false)
     }
   }
+  const { filters, active, setFilter, clearFilters } = useFilters("other-charges", {
+    search: "",
+    type: "",
+    direction: "",
+    fund: "",
+    year: "",
+  })
+  const shown = charges.filter(
+    (c) =>
+      matchesSearch(filters.search, c.description, c.recorded_by_email) &&
+      (!filters.type || c.charge_type === filters.type) &&
+      (!filters.direction || c.direction === filters.direction) &&
+      (!filters.fund || c.fund_account_name === filters.fund) &&
+      matchesYear(filters.year, c.charge_date)
+  )
 
   return (
     <>
@@ -164,6 +186,52 @@ export default function AdminOtherChargesPage() {
       )}
 
       {!loading && !error && charges.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${charges.length} charges`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SearchFilter
+            label="Search charges"
+            placeholder="Description or recorded by"
+            value={filters.search}
+            onChange={(v) => setFilter("search", v)}
+          />
+          <SelectFilter
+            label="Type"
+            all="All types"
+            options={optionsFrom(charges.map((c) => c.charge_type), chargeTypeLabel)}
+            value={filters.type}
+            onChange={(v) => setFilter("type", v)}
+          />
+          <SelectFilter
+            label="Direction"
+            all="Debit and credit"
+            options={optionsFrom(charges.map((c) => c.direction), directionLabel)}
+            value={filters.direction}
+            onChange={(v) => setFilter("direction", v)}
+          />
+          <SelectFilter
+            label="Fund account"
+            all="All funds"
+            options={optionsFrom(charges.map((c) => c.fund_account_name), (name) => name)}
+            value={filters.fund}
+            onChange={(v) => setFilter("fund", v)}
+          />
+          <SelectFilter
+            label="Year"
+            all="All years"
+            options={yearOptions(charges.map((c) => c.charge_date))}
+            value={filters.year}
+            onChange={(v) => setFilter("year", v)}
+          />
+        </FilterBar>
+      )}
+      {!loading && !error && charges.length > 0 && shown.length === 0 && (
+        <NoMatches>No charges match these filters.</NoMatches>
+      )}
+
+      {!loading && !error && shown.length > 0 && (
         <>
           {/* Desktop */}
           <div className="hidden rounded-lg border md:block">
@@ -180,11 +248,11 @@ export default function AdminOtherChargesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {charges.map((c) => (
+                {shown.map((c) => (
                   <TableRow key={c.id}>
                     <TableCell className="text-sm">{formatDate(c.charge_date)}</TableCell>
                     <TableCell>{chargeTypeLabel(c.charge_type)}</TableCell>
-                    <TableCell>{c.direction.charAt(0).toUpperCase() + c.direction.slice(1)}</TableCell>
+                    <TableCell>{directionLabel(c.direction)}</TableCell>
                     <TableCell className="text-sm">{c.fund_account_name}</TableCell>
                     <TableCell className="text-right font-medium">{formatAmount(c.amount)}</TableCell>
                     <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
@@ -199,12 +267,12 @@ export default function AdminOtherChargesPage() {
 
           {/* Mobile */}
           <div className="flex flex-col gap-3 md:hidden">
-            {charges.map((c) => (
+            {shown.map((c) => (
               <div key={c.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <div className="flex flex-wrap gap-1.5">
                     <span>{chargeTypeLabel(c.charge_type)}</span>
-                    <span className="text-muted-foreground">{c.direction.charAt(0).toUpperCase() + c.direction.slice(1)}</span>
+                    <span className="text-muted-foreground">{directionLabel(c.direction)}</span>
                   </div>
                   <span className="font-medium">{formatAmount(c.amount)}</span>
                 </div>

@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesSearch, matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
 import { formatAmount, formatDate } from "@/lib/format"
-import { StatusBadge } from "@/components/status-badge"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -194,6 +197,19 @@ export default function AdminInvestmentsPage() {
       setSavingProfit(false)
     }
   }
+  const { filters, active, setFilter, clearFilters } = useFilters("investments", {
+    search: "",
+    type: "",
+    status: "",
+    year: "",
+  })
+  const shown = investments.filter(
+    (inv) =>
+      matchesSearch(filters.search, inv.name, inv.description) &&
+      (!filters.type || inv.investment_type === filters.type) &&
+      (!filters.status || inv.status === filters.status) &&
+      matchesYear(filters.year, inv.investment_date)
+  )
 
   return (
     <>
@@ -229,6 +245,45 @@ export default function AdminInvestmentsPage() {
       )}
 
       {!loading && !error && investments.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${investments.length} investments`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SearchFilter
+            label="Search investments"
+            placeholder="Name or description"
+            value={filters.search}
+            onChange={(v) => setFilter("search", v)}
+          />
+          <SelectFilter
+            label="Type"
+            all="All types"
+            options={optionsFrom(investments.map((inv) => inv.investment_type), typeLabel)}
+            value={filters.type}
+            onChange={(v) => setFilter("type", v)}
+          />
+          <SelectFilter
+            label="Status"
+            all="All statuses"
+            options={optionsFrom(investments.map((inv) => inv.status), statusLabel)}
+            value={filters.status}
+            onChange={(v) => setFilter("status", v)}
+          />
+          <SelectFilter
+            label="Year"
+            all="All years"
+            options={yearOptions(investments.map((inv) => inv.investment_date))}
+            value={filters.year}
+            onChange={(v) => setFilter("year", v)}
+          />
+        </FilterBar>
+      )}
+      {!loading && !error && investments.length > 0 && shown.length === 0 && (
+        <NoMatches>No investments match these filters.</NoMatches>
+      )}
+
+      {!loading && !error && shown.length > 0 && (
         <>
           {/* Desktop */}
           <div className="hidden rounded-lg border md:block">
@@ -246,7 +301,7 @@ export default function AdminInvestmentsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {investments.map((inv) => (
+                {shown.map((inv) => (
                   <TableRow key={inv.id}>
                     <TableCell className="font-medium">{inv.name}</TableCell>
                     <TableCell>{typeLabel(inv.investment_type)}</TableCell>
@@ -274,7 +329,7 @@ export default function AdminInvestmentsPage() {
 
           {/* Mobile */}
           <div className="flex flex-col gap-3 md:hidden">
-            {investments.map((inv) => (
+            {shown.map((inv) => (
               <div key={inv.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-1 flex items-start justify-between gap-2">
                   <p className="font-medium">{inv.name}</p>

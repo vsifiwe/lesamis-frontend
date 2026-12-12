@@ -5,7 +5,7 @@ import { useParams } from "next/navigation"
 import { ArrowLeftIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
-import { StatusBadge } from "@/components/status-badge"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -16,7 +16,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { FilterBar, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
 import { formatAmount, formatDate } from "@/lib/format"
 
 interface Member {
@@ -74,6 +77,7 @@ interface ContributionsResponse {
 
 interface ContributionRow {
   id: string
+  year: string
   kind: "received" | "historical" | "pending" | "purchase"
   cycle: string
   date: string
@@ -130,6 +134,7 @@ export default function AdminMemberContributionsPage() {
       ...data.received.map((item) => ({
         id: item.id,
         kind: "received" as const,
+        year: String(item.cycle_year),
         cycle: cycleLabel(item.cycle_year, item.cycle_month),
         date: item.received_date,
         dateLabel: formatDate(item.received_date),
@@ -141,6 +146,7 @@ export default function AdminMemberContributionsPage() {
       ...data.historical.map((item) => ({
         id: item.id,
         kind: "historical" as const,
+        year: String(item.year),
         cycle: cycleLabel(item.year, item.month),
         date: `${item.year}-${String(item.month).padStart(2, "0")}-01`,
         dateLabel: "Imported record",
@@ -152,6 +158,7 @@ export default function AdminMemberContributionsPage() {
       ...data.pending.map((item) => ({
         id: item.id,
         kind: "pending" as const,
+        year: String(item.cycle_year),
         cycle: cycleLabel(item.cycle_year, item.cycle_month),
         date: item.due_date,
         dateLabel: `Due ${formatDate(item.due_date)}`,
@@ -165,6 +172,7 @@ export default function AdminMemberContributionsPage() {
         return {
           id: item.id,
           kind: "purchase" as const,
+          year: item.created_at.slice(0, 4),
           cycle: "Share purchase",
           date: item.created_at.slice(0, 10),
           dateLabel: formatDate(item.created_at.slice(0, 10)),
@@ -176,6 +184,14 @@ export default function AdminMemberContributionsPage() {
       }),
     ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
   }, [data])
+
+  const { filters, active, setFilter, clearFilters } = useFilters(`member-contributions-${memberId}`, {
+    year: "",
+    status: "",
+  })
+  const shown = rows.filter(
+    (row) => matchesYear(filters.year, row.year) && (!filters.status || row.status === filters.status)
+  )
 
   return (
     <>
@@ -205,6 +221,29 @@ export default function AdminMemberContributionsPage() {
         </div>
       )}
 
+      {!loading && !error && rows.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${rows.length} records`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SelectFilter
+            label="Year"
+            all="All years"
+            options={yearOptions(rows.map((row) => row.year))}
+            value={filters.year}
+            onChange={(v) => setFilter("year", v)}
+          />
+          <SelectFilter
+            label="Status"
+            all="All statuses"
+            options={optionsFrom(rows.map((row) => row.status), statusLabel)}
+            value={filters.status}
+            onChange={(v) => setFilter("status", v)}
+          />
+        </FilterBar>
+      )}
+
       {!loading && !error && (
         <div className="rounded-lg border">
           <Table>
@@ -219,14 +258,14 @@ export default function AdminMemberContributionsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.length === 0 ? (
+              {shown.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
-                    No contribution records found.
+                    {rows.length === 0 ? "No contribution records found." : "No records match these filters."}
                   </TableCell>
                 </TableRow>
               ) : (
-                rows.map((row) => (
+                shown.map((row) => (
                   <TableRow key={`${row.kind}-${row.id}`}>
                     <TableCell className="font-medium">{row.cycle}</TableCell>
                     <TableCell className="text-muted-foreground">{row.dateLabel}</TableCell>

@@ -4,9 +4,12 @@ import { useEffect, useState } from "react"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesSearch, optionsFrom } from "@/lib/filter"
 import { formatDate } from "@/lib/format"
-import { StatusBadge } from "@/components/status-badge"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -209,6 +212,13 @@ export default function MembersPage() {
     }
   }
 
+  const { filters, active, setFilter, clearFilters } = useFilters("members", { search: "", status: "" })
+  const shown = members.filter(
+    (m) =>
+      matchesSearch(filters.search, m.first_name, m.last_name, m.member_number, m.email, m.phone) &&
+      (!filters.status || m.status === filters.status)
+  )
+
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
@@ -252,8 +262,33 @@ export default function MembersPage() {
         </div>
       )}
 
-      {/* ── Desktop table ── */}
       {!loading && !error && members.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${members.length} members`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SearchFilter
+            label="Search members"
+            placeholder="Name, number, email or phone"
+            value={filters.search}
+            onChange={(v) => setFilter("search", v)}
+          />
+          <SelectFilter
+            label="Status"
+            all="All statuses"
+            options={optionsFrom(members.map((m) => m.status), statusLabel)}
+            value={filters.status}
+            onChange={(v) => setFilter("status", v)}
+          />
+        </FilterBar>
+      )}
+      {!loading && !error && members.length > 0 && shown.length === 0 && (
+        <NoMatches>No members match these filters.</NoMatches>
+      )}
+
+      {/* ── Desktop table ── */}
+      {!loading && !error && shown.length > 0 && (
         <>
           <div className="hidden rounded-lg border md:block">
             <Table>
@@ -270,7 +305,7 @@ export default function MembersPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {members.map((m) => (
+                {shown.map((m) => (
                   <TableRow key={m.id}>
                     <TableCell className="font-mono text-muted-foreground">
                       {m.member_number}
@@ -300,7 +335,7 @@ export default function MembersPage() {
 
           {/* ── Mobile cards ── */}
           <div className="flex flex-col gap-3 md:hidden">
-            {members.map((m) => (
+            {shown.map((m) => (
               <div key={m.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div>

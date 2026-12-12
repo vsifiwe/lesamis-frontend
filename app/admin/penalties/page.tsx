@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react"
 import { MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesSearch, optionsFrom } from "@/lib/filter"
 import { formatAmount, formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import {
@@ -94,8 +97,19 @@ export default function AdminPenaltiesPage() {
     }
   }
 
-  const outstanding = penalties.filter((p) => !p.waived)
-  const waived      = penalties.filter((p) => p.waived)
+  const { filters, active, setFilter, clearFilters } = useFilters("penalties", {
+    search: "",
+    type: "",
+    cycle: "",
+  })
+  const shown = penalties.filter(
+    (p) =>
+      matchesSearch(filters.search, p.member_name, p.member_number, p.reason) &&
+      (!filters.type || p.penalty_type === filters.type) &&
+      (!filters.cycle || p.cycle === filters.cycle)
+  )
+  const outstanding = shown.filter((p) => !p.waived)
+  const waived      = shown.filter((p) => p.waived)
 
   return (
     <>
@@ -125,6 +139,38 @@ export default function AdminPenaltiesPage() {
       )}
 
       {!loading && !error && penalties.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${penalties.length} penalties`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SearchFilter
+            label="Search penalties"
+            placeholder="Member or reason"
+            value={filters.search}
+            onChange={(v) => setFilter("search", v)}
+          />
+          <SelectFilter
+            label="Type"
+            all="All types"
+            options={optionsFrom(penalties.map((p) => p.penalty_type), penaltyTypeLabel)}
+            value={filters.type}
+            onChange={(v) => setFilter("type", v)}
+          />
+          <SelectFilter
+            label="Cycle"
+            all="All cycles"
+            options={optionsFrom(penalties.map((p) => p.cycle), (cycle) => cycle).reverse()}
+            value={filters.cycle}
+            onChange={(v) => setFilter("cycle", v)}
+          />
+        </FilterBar>
+      )}
+      {!loading && !error && penalties.length > 0 && shown.length === 0 && (
+        <NoMatches>No penalties match these filters.</NoMatches>
+      )}
+
+      {!loading && !error && shown.length > 0 && (
         <div className="space-y-8">
           {/* Outstanding */}
           <section>

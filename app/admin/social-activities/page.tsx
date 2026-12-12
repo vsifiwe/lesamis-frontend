@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesSearch, matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
 import { formatAmount, formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import {
@@ -131,7 +134,20 @@ export default function SocialActivitiesPage() {
     }
   }
 
-  const total = records.reduce((s, r) => s + parseFloat(r.amount), 0)
+  const { filters, active, setFilter, clearFilters } = useFilters("social-activities", {
+    search: "",
+    category: "",
+    fund: "",
+    year: "",
+  })
+  const shown = records.filter(
+    (r) =>
+      matchesSearch(filters.search, r.name, r.description) &&
+      (!filters.category || r.category === filters.category) &&
+      (!filters.fund || r.fund_account_code === filters.fund) &&
+      matchesYear(filters.year, r.activity_date)
+  )
+  const total = shown.reduce((s, r) => s + parseFloat(r.amount), 0)
 
   return (
     <>
@@ -169,6 +185,45 @@ export default function SocialActivitiesPage() {
       )}
 
       {!loading && !error && records.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${records.length} records`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SearchFilter
+            label="Search records"
+            placeholder="Name or description"
+            value={filters.search}
+            onChange={(v) => setFilter("search", v)}
+          />
+          <SelectFilter
+            label="Category"
+            all="All categories"
+            options={optionsFrom(records.map((r) => r.category), categoryLabel)}
+            value={filters.category}
+            onChange={(v) => setFilter("category", v)}
+          />
+          <SelectFilter
+            label="Fund"
+            all="All funds"
+            options={optionsFrom(records.map((r) => r.fund_account_code), fundName)}
+            value={filters.fund}
+            onChange={(v) => setFilter("fund", v)}
+          />
+          <SelectFilter
+            label="Year"
+            all="All years"
+            options={yearOptions(records.map((r) => r.activity_date))}
+            value={filters.year}
+            onChange={(v) => setFilter("year", v)}
+          />
+        </FilterBar>
+      )}
+      {!loading && !error && records.length > 0 && shown.length === 0 && (
+        <NoMatches>No records match these filters.</NoMatches>
+      )}
+
+      {!loading && !error && shown.length > 0 && (
         <>
           {/* Desktop */}
           <div className="hidden rounded-lg border md:block">
@@ -184,7 +239,7 @@ export default function SocialActivitiesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {records.map((rec) => (
+                {shown.map((rec) => (
                   <TableRow key={rec.id}>
                     <TableCell className="text-sm tabular-nums">{formatDate(rec.activity_date)}</TableCell>
                     <TableCell>{categoryLabel(rec.category)}</TableCell>
@@ -202,7 +257,7 @@ export default function SocialActivitiesPage() {
                 ))}
                 <TableRow className="bg-muted/40 font-medium">
                   <TableCell colSpan={4} className="text-right text-sm text-muted-foreground">
-                    Total
+                    {active ? "Total shown" : "Total"}
                   </TableCell>
                   <TableCell className="text-right">
                     <span className="total-rule inline-block py-0.5">{formatAmount(total)}</span>
@@ -215,7 +270,7 @@ export default function SocialActivitiesPage() {
 
           {/* Mobile */}
           <div className="flex flex-col gap-3 md:hidden">
-            {records.map((rec) => (
+            {shown.map((rec) => (
               <div key={rec.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-1 flex items-start justify-between gap-2">
                   <p className="font-medium">{rec.name}</p>
@@ -235,7 +290,7 @@ export default function SocialActivitiesPage() {
               </div>
             ))}
             <div className="rounded-lg border bg-muted/40 px-4 py-2 text-sm font-medium flex justify-between">
-              <span className="text-muted-foreground">Total</span>
+              <span className="text-muted-foreground">{active ? "Total shown" : "Total"}</span>
               <span>{formatAmount(total)}</span>
             </div>
           </div>

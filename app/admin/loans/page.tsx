@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesSearch, matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
 import { formatAmount, formatDate } from "@/lib/format"
 import { LoanRepaymentsDialog, type RepayableLoan } from "@/components/loan-repayments-dialog"
 import { Button } from "@/components/ui/button"
@@ -22,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { StatusBadge } from "@/components/status-badge"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -140,7 +143,12 @@ export default function AdminLoansPage() {
   const [archiving, setArchiving]         = useState(false)
 
   // Loans filter
-  const [memberFilter, setMemberFilter] = useState("")
+  const { filters, active, setFilter, clearFilters } = useFilters("loans", {
+    search: "",
+    status: "",
+    product: "",
+    year: "",
+  })
 
   useEffect(() => {
     // Fetch loans, loan products, and members in parallel
@@ -260,7 +268,13 @@ export default function AdminLoansPage() {
 
   const activeProducts  = products.filter((p) => p.is_active)
   const repaymentsLoan  = loans.find((l) => l.id === repaymentsLoanId)
-  const filteredLoans   = memberFilter ? loans.filter((l) => l.member === memberFilter) : loans
+  const filteredLoans   = loans.filter(
+    (l) =>
+      matchesSearch(filters.search, l.member_name, l.member_number) &&
+      (!filters.status || l.status === filters.status) &&
+      (!filters.product || l.loan_product_name === filters.product) &&
+      matchesYear(filters.year, l.issued_date)
+  )
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -283,25 +297,47 @@ export default function AdminLoansPage() {
         <TabsContent value="loans" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">All loans issued to members.</p>
-            <div className="flex items-center gap-2">
-              <select
-                value={memberFilter}
-                onChange={(e) => setMemberFilter(e.target.value)}
-                className="h-8 border border-input bg-input/30 px-3 text-sm"
-              >
-                <option value="">All members</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.first_name} {m.last_name} ({m.member_number})
-                  </option>
-                ))}
-              </select>
-              <Button size="sm" onClick={() => setNewLoanOpen(true)}>
-                <PlusIcon className="mr-1.5 h-4 w-4" />
-                New loan
-              </Button>
-            </div>
+            <Button size="sm" onClick={() => setNewLoanOpen(true)}>
+              <PlusIcon className="mr-1.5 h-4 w-4" />
+              New loan
+            </Button>
           </div>
+
+          {!loansLoading && !loansError && loans.length > 0 && (
+            <FilterBar
+              summary={`${filteredLoans.length} of ${loans.length} loans`}
+              active={active}
+              onClear={clearFilters}
+            >
+              <SearchFilter
+                label="Search loans"
+                placeholder="Member name or number"
+                value={filters.search}
+                onChange={(v) => setFilter("search", v)}
+              />
+              <SelectFilter
+                label="Status"
+                all="All statuses"
+                options={optionsFrom(loans.map((l) => l.status), statusLabel)}
+                value={filters.status}
+                onChange={(v) => setFilter("status", v)}
+              />
+              <SelectFilter
+                label="Product"
+                all="All products"
+                options={optionsFrom(loans.map((l) => l.loan_product_name), (name) => name)}
+                value={filters.product}
+                onChange={(v) => setFilter("product", v)}
+              />
+              <SelectFilter
+                label="Year issued"
+                all="Any year issued"
+                options={yearOptions(loans.map((l) => l.issued_date))}
+                value={filters.year}
+                onChange={(v) => setFilter("year", v)}
+              />
+            </FilterBar>
+          )}
 
           {loansLoading && (
             <div className="space-y-2">
@@ -317,9 +353,13 @@ export default function AdminLoansPage() {
             </div>
           )}
 
-          {!loansLoading && !loansError && filteredLoans.length === 0 && (
+          {!loansLoading && !loansError && loans.length > 0 && filteredLoans.length === 0 && (
+            <NoMatches>No loans match these filters.</NoMatches>
+          )}
+
+          {!loansLoading && !loansError && loans.length === 0 && (
             <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed py-16 text-sm text-muted-foreground">
-              {memberFilter ? "No loans for this member." : "No loans yet."}
+              No loans yet.
             </div>
           )}
 

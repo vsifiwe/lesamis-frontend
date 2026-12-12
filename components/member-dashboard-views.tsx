@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { LedgerList } from "@/components/ledger-list"
-import { StatusBadge } from "@/components/status-badge"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -12,7 +12,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { FilterBar, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
+import { matchesYear, optionsFrom, yearOptions } from "@/lib/filter"
 import { formatAmount, formatDate, formatRwf } from "@/lib/format"
 
 interface FundAccount {
@@ -129,6 +132,11 @@ type ContributionRow =
       label: string
       status: PurchaseItem["status"]
     }
+
+// The year a row is for, which can differ from the year it was paid.
+function rowYear(row: ContributionRow) {
+  return row.kind === "purchase" ? row.date.slice(0, 4) : String(row.year)
+}
 
 function cycleLabel(year: number, month: number) {
   return new Date(year, month - 1).toLocaleString("en-US", { month: "long", year: "numeric" })
@@ -311,6 +319,11 @@ export function MemberContributionsView() {
       ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
     : []
 
+  const { filters, active, setFilter, clearFilters } = useFilters("my-contributions", { year: "", status: "" })
+  const shown = rows.filter(
+    (row) => matchesYear(filters.year, rowYear(row)) && (!filters.status || row.status === filters.status)
+  )
+
   return (
     <>
       <div>
@@ -320,6 +333,29 @@ export function MemberContributionsView() {
 
       {loading && <Skeleton className="h-64 rounded-xl" />}
       {error && <EmptyState destructive>{error}</EmptyState>}
+
+      {!loading && !error && rows.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${rows.length} records`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SelectFilter
+            label="Year"
+            all="All years"
+            options={yearOptions(rows.map(rowYear))}
+            value={filters.year}
+            onChange={(v) => setFilter("year", v)}
+          />
+          <SelectFilter
+            label="Status"
+            all="All statuses"
+            options={optionsFrom(rows.map((row) => row.status), statusLabel)}
+            value={filters.status}
+            onChange={(v) => setFilter("status", v)}
+          />
+        </FilterBar>
+      )}
 
       {!loading && !error && (
         <div className="rounded-lg border">
@@ -335,14 +371,14 @@ export function MemberContributionsView() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.length === 0 ? (
+              {shown.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
-                    No contributions found.
+                    {rows.length === 0 ? "No contributions found." : "No contributions match these filters."}
                   </TableCell>
                 </TableRow>
               ) : (
-                rows.map((row) => (
+                shown.map((row) => (
                   <TableRow key={row.kind + row.id}>
                     <TableCell className="font-medium">
                       {row.kind === "purchase" ? (

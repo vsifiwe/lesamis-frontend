@@ -20,7 +20,7 @@ const FINISHED = new Set([
   "waived",
 ])
 
-function statusLabel(status: string) {
+export function statusLabel(status: string) {
   const text = LABELS[status] ?? status.replaceAll("_", " ")
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
