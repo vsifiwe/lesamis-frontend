@@ -31,15 +31,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Logo } from "@/components/logo-mark"
 import { Switch } from "@/components/ui/switch"
 import { useAuth } from "@/components/auth-provider"
 import { useMe } from "@/hooks/use-me"
 
 const myInfoNav = [
   { title: "Home", url: "/member/dashboard", icon: HomeIcon },
-  { title: "My Contributions", url: "/member/contributions", icon: CircleDollarSignIcon },
-  { title: "My Loans", url: "/member/loans", icon: CreditCardIcon },
-  { title: "My Penalties", url: "/member/penalties", icon: AlertCircleIcon },
+  { title: "My contributions", url: "/member/contributions", icon: CircleDollarSignIcon },
+  { title: "My loans", url: "/member/loans", icon: CreditCardIcon },
+  { title: "My penalties", url: "/member/penalties", icon: AlertCircleIcon },
 ]
 
 export function MemberSidebar() {
@@ -61,7 +62,7 @@ export function MemberSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
               <Link href="/member/dashboard">
-                <span className="text-base font-semibold">Les Amis</span>
+                <Logo />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -70,7 +71,7 @@ export function MemberSidebar() {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>My Information</SidebarGroupLabel>
+          <SidebarGroupLabel>My information</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {myInfoNav.map((item) => (

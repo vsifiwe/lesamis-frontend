@@ -2,6 +2,8 @@ import { getAccessToken, getRefreshToken, saveTokens, clearTokens } from "./auth
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 
+export const LOGIN_PATH = "/api/v1/auth/token/"
+
 export class ApiError extends Error {
   constructor(public status: number, public data: unknown) {
     super(`API error ${status}`)
@@ -28,8 +30,8 @@ async function apiFetch(path: string, init: RequestInit = {}, retry = true): Pro
     return res.json()
   }
 
-  // Attempt token refresh on 401
-  if (res.status === 401 && retry) {
+  // Attempt token refresh on 401. On login, a 401 means wrong credentials, not an expired session.
+  if (res.status === 401 && retry && path !== LOGIN_PATH) {
     const refreshToken = getRefreshToken()
     if (refreshToken) {
       const refreshRes = await fetch(`${BASE_URL}/api/v1/auth/token/refresh/`, {
@@ -40,7 +42,8 @@ async function apiFetch(path: string, init: RequestInit = {}, retry = true): Pro
 
       if (refreshRes.ok) {
         const { access, refresh } = await refreshRes.json()
-        saveTokens(access, refresh)
+        // The server only sends a new refresh token if rotation is enabled.
+        saveTokens(access, refresh ?? refreshToken)
         return apiFetch(path, init, false)
       }
     }

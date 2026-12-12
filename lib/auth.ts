@@ -43,7 +43,8 @@ export function clearTokens() {
 export function getStoredUser(): TokenPayload | null {
   const token = getAccessToken()
   if (!token) return null
-  if (isTokenExpired(token)) {
+  // An expired access token is fine while the refresh token is valid: the next API call renews it.
+  if (isTokenExpired(token) && isTokenExpired(getRefreshToken() ?? "")) {
     clearTokens()
     return null
   }

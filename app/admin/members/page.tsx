@@ -4,8 +4,12 @@ import { useEffect, useState } from "react"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { FilterBar, NoMatches, SearchFilter, SelectFilter } from "@/components/list-filters"
+import { useFilters } from "@/hooks/use-filters"
 import { api, ApiError } from "@/lib/api"
-import { Badge } from "@/components/ui/badge"
+import { matchesSearch, optionsFrom } from "@/lib/filter"
+import { formatDate } from "@/lib/format"
+import { StatusBadge, statusLabel } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -21,7 +25,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { PasswordInput } from "@/components/password-input"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import {
   Table,
   TableBody,
@@ -52,18 +57,19 @@ interface ShareAccount {
   total_value: number
 }
 
-// ── New Member form ───────────────────────────────────────────────────────────
+// ── New member form ───────────────────────────────────────────────────────────
 
 const emptyMemberForm = {
   first_name: "",
   last_name: "",
   phone: "",
   email: "",
+  nid: "",
   join_date: new Date().toISOString().slice(0, 10),
   default_password: "",
 }
 
-// ── Adjust Shares form ────────────────────────────────────────────────────────
+// ── Adjust shares form ────────────────────────────────────────────────────────
 
 const emptyShareForm = {
   action: "INCREASE" as "INCREASE" | "DECREASE",
@@ -81,6 +87,7 @@ export default function MembersPage() {
   // New member dialog
   const [newMemberOpen, setNewMemberOpen] = useState(false)
   const [memberForm, setMemberForm] = useState(emptyMemberForm)
+  const [nidError, setNidError] = useState<string | null>(null)
   const [savingMember, setSavingMember] = useState(false)
 
   // Adjust shares dialog
@@ -105,14 +112,24 @@ export default function MembersPage() {
   // ── New member ──────────────────────────────────────────────────────────────
 
   function handleMemberFieldChange(e: React.ChangeEvent<HTMLInputElement>) {
-    setMemberForm((prev) => ({ ...prev, [e.target.name]: e.target.value }))
+    const { name, value } = e.target
+    setMemberForm((prev) => ({ ...prev, [name]: value }))
+    if (name === "nid") setNidError(null)
   }
 
   async function handleCreateMember(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
+    const { nid, ...memberFields } = memberForm
+    if (nid && !/^[0-9]{16}$/.test(nid)) {
+      setNidError("Enter exactly 16 digits.")
+      return
+    }
+
+    setNidError(null)
     setSavingMember(true)
     try {
-      const member = await api.post<Member>("/api/v1/members/", memberForm)
+      const payload = nid ? { ...memberFields, nid } : memberFields
+      const member = await api.post<Member>("/api/v1/members/", payload)
       setMembers((prev) => [member, ...prev])
       setNewMemberOpen(false)
       setMemberForm(emptyMemberForm)
@@ -120,6 +137,10 @@ export default function MembersPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         const data = err.data as Record<string, string[]> | null
+        if (data?.nid?.[0]) {
+          setNidError(data.nid[0])
+          return
+        }
         const first = data && Object.values(data)[0]?.[0]
         toast.error(first ?? `Failed to create member (${err.status})`)
       } else {
@@ -191,6 +212,13 @@ export default function MembersPage() {
     }
   }
 
+  const { filters, active, setFilter, clearFilters } = useFilters({ search: "", status: "" })
+  const shown = members.filter(
+    (m) =>
+      matchesSearch(filters.search, m.first_name, m.last_name, m.member_number, m.email, m.phone) &&
+      (!filters.status || m.status === filters.status)
+  )
+
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
@@ -198,15 +226,22 @@ export default function MembersPage() {
       {/* Page header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Members</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-medium tracking-tight">Members</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             Manage group members and their status.
           </p>
         </div>
 
-        <Button size="sm" onClick={() => setNewMemberOpen(true)}>
+        <Button
+          size="sm"
+          disabled={savingMember}
+          onClick={() => {
+            setNidError(null)
+            setNewMemberOpen(true)
+          }}
+        >
           <PlusIcon className="mr-1.5 h-4 w-4" />
-          New Member
+          New member
         </Button>
       </div>
 
@@ -227,8 +262,33 @@ export default function MembersPage() {
         </div>
       )}
 
-      {/* ── Desktop table ── */}
       {!loading && !error && members.length > 0 && (
+        <FilterBar
+          summary={`${shown.length} of ${members.length} members`}
+          active={active}
+          onClear={clearFilters}
+        >
+          <SearchFilter
+            label="Search members"
+            placeholder="Name, number, email or phone"
+            value={filters.search}
+            onChange={(v) => setFilter("search", v)}
+          />
+          <SelectFilter
+            label="Status"
+            all="All statuses"
+            options={optionsFrom(members.map((m) => m.status), statusLabel)}
+            value={filters.status}
+            onChange={(v) => setFilter("status", v)}
+          />
+        </FilterBar>
+      )}
+      {!loading && !error && members.length > 0 && shown.length === 0 && (
+        <NoMatches>No members match these filters.</NoMatches>
+      )}
+
+      {/* ── Desktop table ── */}
+      {!loading && !error && shown.length > 0 && (
         <>
           <div className="hidden rounded-lg border md:block">
             <Table>
@@ -245,7 +305,7 @@ export default function MembersPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {members.map((m) => (
+                {shown.map((m) => (
                   <TableRow key={m.id}>
                     <TableCell className="font-mono text-muted-foreground">
                       {m.member_number}
@@ -256,11 +316,9 @@ export default function MembersPage() {
                     <TableCell>{m.email}</TableCell>
                     <TableCell>{m.phone}</TableCell>
                     <TableCell>{m.share_count}</TableCell>
-                    <TableCell>{m.join_date}</TableCell>
+                    <TableCell>{formatDate(m.join_date)}</TableCell>
                     <TableCell>
-                      <Badge variant={m.status === "active" ? "default" : "secondary"}>
-                        {m.status}
-                      </Badge>
+                      <StatusBadge status={m.status} />
                     </TableCell>
                     <TableCell className="w-10">
                       <MemberActionsMenu
@@ -277,11 +335,11 @@ export default function MembersPage() {
 
           {/* ── Mobile cards ── */}
           <div className="flex flex-col gap-3 md:hidden">
-            {members.map((m) => (
+            {shown.map((m) => (
               <div key={m.id} className="rounded-lg border p-4 text-sm">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold">
+                    <p className="font-medium">
                       {m.first_name} {m.last_name}
                     </p>
                     <p className="font-mono text-xs text-muted-foreground">
@@ -289,9 +347,7 @@ export default function MembersPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant={m.status === "active" ? "default" : "secondary"}>
-                      {m.status}
-                    </Badge>
+                    <StatusBadge status={m.status} />
                     <MemberActionsMenu
                       member={m}
                       onAdjustShares={openShareDialog}
@@ -303,7 +359,7 @@ export default function MembersPage() {
                   <span className="text-foreground">{m.email}</span>
                   <span>{m.phone}</span>
                   <span>Shares: {m.share_count}</span>
-                  <span>Joined: {m.join_date}</span>
+                  <span>Joined: {formatDate(m.join_date)}</span>
                 </div>
               </div>
             ))}
@@ -311,17 +367,20 @@ export default function MembersPage() {
         </>
       )}
 
-      {/* ── New Member dialog ── */}
+      {/* ── New member dialog ── */}
       <Dialog
         open={newMemberOpen}
         onOpenChange={(v) => {
           setNewMemberOpen(v)
-          if (!v) setMemberForm(emptyMemberForm)
+          if (!v) {
+            setMemberForm(emptyMemberForm)
+            setNidError(null)
+          }
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Add New Member</DialogTitle>
+            <DialogTitle>Add new member</DialogTitle>
           </DialogHeader>
           <form id="new-member-form" onSubmit={handleCreateMember}>
             <FieldGroup>
@@ -369,6 +428,23 @@ export default function MembersPage() {
                   required
                 />
               </Field>
+              <Field data-invalid={!!nidError}>
+                <FieldLabel htmlFor="new-member-nid">National ID (NID)</FieldLabel>
+                <Input
+                  id="new-member-nid"
+                  name="nid"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  disabled={savingMember}
+                  value={memberForm.nid}
+                  onChange={handleMemberFieldChange}
+                  aria-invalid={!!nidError}
+                  aria-describedby={nidError ? "new-member-nid-hint new-member-nid-error" : "new-member-nid-hint"}
+                />
+                <FieldDescription id="new-member-nid-hint">Optional. Enter 16 digits.</FieldDescription>
+                <FieldError id="new-member-nid-error">{nidError}</FieldError>
+              </Field>
               <Field>
                 <FieldLabel htmlFor="join_date">Join date</FieldLabel>
                 <Input
@@ -382,10 +458,10 @@ export default function MembersPage() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="default_password">Default password</FieldLabel>
-                <Input
+                <PasswordInput
                   id="default_password"
                   name="default_password"
-                  type="password"
+                  autoComplete="new-password"
                   value={memberForm.default_password}
                   onChange={handleMemberFieldChange}
                   required
@@ -395,18 +471,18 @@ export default function MembersPage() {
           </form>
           <DialogFooter showCloseButton>
             <Button type="submit" form="new-member-form" disabled={savingMember}>
-              {savingMember ? "Adding…" : "Add Member"}
+              {savingMember ? "Adding…" : "Add member"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── Adjust Shares dialog ── */}
+      {/* ── Adjust shares dialog ── */}
       <Dialog open={!!shareTarget} onOpenChange={(v) => { if (!v) closeShareDialog() }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              Adjust Shares —{" "}
+              Adjust shares —{" "}
               {shareTarget
                 ? `${shareTarget.first_name} ${shareTarget.last_name}`
                 : ""}
@@ -465,11 +541,11 @@ export default function MembersPage() {
                         }))
                       }
                       required
-                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      className="w-full h-9 border border-input bg-input/30 px-3 text-sm"
                     >
                       <option value="cash">Cash</option>
                       <option value="bank">Bank</option>
-                      <option value="mobile_money">Mobile Money</option>
+                      <option value="mobile_money">Mobile money</option>
                     </select>
                   </Field>
 
@@ -522,10 +598,10 @@ function MemberActionsMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => onAdjustShares(member)}>
-          Adjust Shares
+          Adjust shares
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onViewContributions(member)}>
-          View Contributions
+          View contributions
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

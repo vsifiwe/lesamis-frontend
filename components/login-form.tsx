@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/components/auth-provider"
-import { api, ApiError } from "@/lib/api"
+import { api, ApiError, LOGIN_PATH } from "@/lib/api"
 import { decodeToken } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import {
@@ -21,6 +21,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/password-input"
 
 export function LoginForm({
   className,
@@ -38,7 +39,7 @@ export function LoginForm({
 
     try {
       const { access, refresh } = await api.post<{ access: string; refresh: string }>(
-        "/api/v1/auth/token/",
+        LOGIN_PATH,
         { email, password }
       )
       login(access, refresh)
@@ -47,7 +48,7 @@ export function LoginForm({
     } catch (err) {
       if (err instanceof ApiError) {
         const data = err.data as Record<string, string> | null
-        toast.error(data?.detail ?? "Invalid email or password.")
+        toast.error(data?.detail ?? "Wrong email or password.")
       } else {
         toast.error("Could not reach the server. Please try again.")
       }
@@ -60,9 +61,9 @@ export function LoginForm({
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <Card>
         <CardHeader>
-          <CardTitle>Login to your account</CardTitle>
-          <CardDescription>
-            Enter your email and password to access your dashboard
+          <CardTitle className="text-xl">Log in to your account</CardTitle>
+          <CardDescription className="text-balance">
+            Use the email and password your group admin gave you.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -71,9 +72,10 @@ export function LoginForm({
               <Field>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
                 <Input
+                  className="h-10"
                   id="email"
                   type="email"
-                  placeholder="m@example.com"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -81,17 +83,18 @@ export function LoginForm({
               </Field>
               <Field>
                 <FieldLabel htmlFor="password">Password</FieldLabel>
-                <Input
+                <PasswordInput
+                  className="h-10"
                   id="password"
-                  type="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                 />
               </Field>
               <Field>
-                <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? "Logging in…" : "Login"}
+                <Button type="submit" className="h-10 w-full" disabled={loading}>
+                  {loading ? "Logging in…" : "Log in"}
                 </Button>
               </Field>
             </FieldGroup>
